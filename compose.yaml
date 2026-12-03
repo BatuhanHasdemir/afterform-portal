@@ -1,0 +1,120 @@
+name: afterform-phase3
+
+x-database: &database
+  Database__Host: db
+  Database__Name: afterform
+  Database__TlsMode: Required
+  ASPNETCORE_ENVIRONMENT: Local
+
+services:
+  db:
+    image: mysql:8.4.13.1@sha256:8c233bad33d520a7aae1c1e619c3a9775f4a1ba2d463d692fada04ec7f40be00
+    environment:
+      MYSQL_DATABASE: afterform
+      MYSQL_ROOT_HOST: localhost
+      MYSQL_ROOT_PASSWORD_FILE: /run/secrets/root_password
+    command: ["--character-set-server=utf8mb4", "--collation-server=utf8mb4_0900_bin"]
+    secrets: [root_password, migration_password, app_password]
+    volumes:
+      - db-data:/var/lib/mysql
+      - ./infra/mysql/00-afterform-users.sh:/docker-entrypoint-initdb.d/00-afterform-users.sh:ro
+    healthcheck:
+      test:
+        - CMD-SHELL
+        - 'MYSQL_PWD="$$(cat /run/secrets/app_password)" mysql --protocol=TCP -h 127.0.0.1 -u af_app --ssl-mode=REQUIRED --batch --skip-column-names -e "SELECT 1" afterform >/dev/null'
+      interval: 2s
+      timeout: 4s
+      retries: 30
+      start_period: 10s
+    networks: [database]
+
+  migrate:
+    image: "${COMPOSE_PROJECT_NAME}-foundation:phase3"
+    build:
+      context: .
+      target: runtime
+    command: ["migrate"]
+    environment:
+      <<: *database
+      Database__User: af_migrate
+      Database__PasswordFile: /run/secrets/migration_password
+    secrets: [migration_password]
+    depends_on:
+      db:
+        condition: service_healthy
+    networks: [database]
+    restart: "no"
+
+  app:
+    image: "${COMPOSE_PROJECT_NAME}-foundation:phase3"
+    build:
+      context: .
+      target: runtime
+    environment:
+      <<: *database
+      Database__User: af_app
+      Database__PasswordFile: /run/secrets/app_password
+      Foundation__AllowLoopbackHttp: "true"
+      Storage__RootPath: /var/afterform/media
+      Storage__DataProtectionKeysPath: /var/afterform/keys
+      Security__CsrfKeyFile: /run/secrets/csrf_key
+      Security__PublicOrigin: "http://127.0.0.1:${AFTERFORM_PORT:-5080}"
+      Security__LocalRecoverySink: /var/afterform/recovery
+      ASPNETCORE_URLS: http://+:8080
+    secrets: [app_password, csrf_key]
+    volumes:
+      - media:/var/afterform/media
+      - keys:/var/afterform/keys
+      - recovery:/var/afterform/recovery
+    ports:
+      - "127.0.0.1:${AFTERFORM_PORT:-5080}:8080"
+    healthcheck:
+      test: ["CMD", "dotnet", "Afterform.Web.dll", "probe"]
+      interval: 3s
+      timeout: 5s
+      retries: 10
+    depends_on:
+      db:
+        condition: service_healthy
+      migrate:
+        condition: service_completed_successfully
+    networks: [database, frontend]
+
+  verify:
+    image: "${COMPOSE_PROJECT_NAME}-verify:phase3"
+    profiles: [verification]
+    build:
+      context: .
+      target: verify
+    environment:
+      <<: *database
+      Database__User: af_app
+      Database__PasswordFile: /run/secrets/app_password
+      AFTERFORM_TEST_DATABASE: isolated-compose
+      AFTERFORM_TEST_APP_URL: http://app:8080
+    secrets: [app_password]
+    depends_on:
+      app:
+        condition: service_healthy
+    networks: [database]
+
+networks:
+  database:
+    internal: true
+  frontend: {}
+
+volumes:
+  db-data: {}
+  media: {}
+  keys: {}
+  recovery: {}
+
+secrets:
+  root_password:
+    file: "${AFTERFORM_SECRET_DIR:?Set AFTERFORM_SECRET_DIR to the private directory}/root-password.txt"
+  migration_password:
+    file: "${AFTERFORM_SECRET_DIR:?Set AFTERFORM_SECRET_DIR to the private directory}/migration-password.txt"
+  app_password:
+    file: "${AFTERFORM_SECRET_DIR:?Set AFTERFORM_SECRET_DIR to the private directory}/app-password.txt"
+  csrf_key:
+    file: "${AFTERFORM_SECRET_DIR:?Set AFTERFORM_SECRET_DIR to the private directory}/csrf-key.txt"

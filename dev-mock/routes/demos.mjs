@@ -10,6 +10,7 @@ import {
   fieldErrors,
   parseListQuery,
   requireAuth,
+  requireRole,
   toDemo,
   validationFailed,
 } from './common.mjs';
@@ -29,14 +30,14 @@ export function demoRoutes(ctx) {
     defParamCharset: 'utf8',
   }).single('file');
 
-  router.get('/demos', requireAuth, (req, res) => {
+  router.get('/demos', requireAuth, requireRole('artist'), (req, res) => {
     const { fields, value } = parseListQuery(req.query);
     if (fields) return validationFailed(res, fields);
     const page = store.listDemos({ ...value, ownerId: req.user.id });
     res.json({ ...page, items: page.items.map(toDemo) });
   });
 
-  router.post('/demos', requireAuth, (req, res, next) => {
+  router.post('/demos', requireAuth, requireRole('artist'), (req, res, next) => {
     receiveFile(req, res, (error) => {
       if (error) return uploadFailed(error, res, next);
       createDemo(req, res);
@@ -58,10 +59,15 @@ export function demoRoutes(ctx) {
     const type = AUDIO_TYPE.test(demo.file.contentType)
       ? demo.file.contentType
       : 'application/octet-stream';
-    res.set({ 'Cache-Control': 'private, no-store', 'Content-Type': type });
+    const range = (req.get('Range') ?? '').toLowerCase();
+    const singleByteRange = /^bytes=(?:[0-9]+-[0-9]*|-[0-9]+)$/.test(range);
+    const acceptRanges = req.method === 'GET' && singleByteRange && !req.get('If-Range');
+    // HTTP range units are case-insensitive. Express's underlying sender needs bytes=.
+    if (acceptRanges) req.headers.range = range;
+    res.set({ 'Accept-Ranges': 'bytes', 'Cache-Control': 'private, no-store', 'Content-Type': type });
     res.sendFile(
       demo.file.storedName,
-      { root: store.uploadsDir, acceptRanges: true, cacheControl: false, etag: false, lastModified: false },
+      { root: store.uploadsDir, acceptRanges, cacheControl: false, etag: false, lastModified: false },
       (error) => {
         if (!error || res.headersSent) return;
         if (error.status === 416) return res.status(416).end();

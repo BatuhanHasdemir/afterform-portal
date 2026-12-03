@@ -7,6 +7,7 @@ import { bootPage, homeFor } from '../core/guard.js';
 import { applyTranslations } from '../core/i18n.js';
 import { safeNextPath, validateEmail } from '../core/validators.js';
 import { login } from '../services/auth.js';
+import { attachInspector, finishAuthPage } from '../inspector/mount.js';
 
 // Only known notices map to text; a value in the address is never shown as it is.
 const NOTICES = new Map([
@@ -27,6 +28,7 @@ if (params.has('notice')) {
 const context = await bootPage({ access: 'guest' });
 if (context) {
   const form = /** @type {HTMLFormElement} */ (qs('#login-form'));
+  const inspector = attachInspector(form.closest('.auth'), 'login');
   const status = qs('[data-status]');
   const lock = qs('[data-lock]');
   const timer = qs('[data-lock-timer]');
@@ -46,13 +48,14 @@ if (context) {
   wirePasswordToggles(form);
 
   enhanceForm(form, {
+    onValidationFailure: inspector.validation,
     fields: {
       email: { validate: validateEmail },
       password: { validate: (value) => (value === '' ? 'required' : null) },
     },
     async submit({ email, password }) {
-      const user = await login({ email, password });
-      location.assign(safeNextPath(next, homeFor(user)));
+      const user = await login({ email, password }, inspector.begin());
+      finishAuthPage(form, safeNextPath(next, homeFor(user)), inspector.review());
     },
     onError(error, controller) {
       if (error.code !== 'auth.too_many_attempts') return false;

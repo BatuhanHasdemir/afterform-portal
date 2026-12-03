@@ -1,0 +1,500 @@
+{
+  "JSON errors and ordering": [
+    {
+      "method": "POST",
+      "path": "/auth/logout",
+      "rawJson": "{",
+      "csrf": false,
+      "status": 400,
+      "body": {
+        "code": "csrf.invalid"
+      }
+    },
+    {
+      "method": "POST",
+      "path": "/auth/forgot-password",
+      "rawJson": "{",
+      "status": 400,
+      "body": {
+        "code": "validation.failed"
+      }
+    },
+    {
+      "method": "POST",
+      "path": "/auth/logout",
+      "rawJson": "{",
+      "status": 400,
+      "body": {
+        "code": "validation.failed"
+      }
+    },
+    {
+      "method": "POST",
+      "path": "/auth/reset-password",
+      "rawJson": "{",
+      "status": 400,
+      "body": {
+        "code": "validation.failed"
+      }
+    },
+    {
+      "method": "POST",
+      "path": "/auth/logout",
+      "status": 204,
+      "bodyBytes": 0
+    }
+  ],
+  "Forgot-password validates shape before lookup": [
+    {
+      "method": "POST",
+      "path": "/auth/forgot-password",
+      "status": 400,
+      "body": {
+        "code": "validation.failed",
+        "fields": {
+          "email": [
+            "required"
+          ]
+        }
+      }
+    },
+    {
+      "method": "POST",
+      "path": "/auth/forgot-password",
+      "json": {
+        "email": 42
+      },
+      "status": 400,
+      "body": {
+        "code": "validation.failed",
+        "fields": {
+          "email": [
+            "invalid_value"
+          ]
+        }
+      }
+    },
+    {
+      "method": "POST",
+      "path": "/auth/forgot-password",
+      "json": {
+        "email": "not-an-address"
+      },
+      "status": 400,
+      "body": {
+        "code": "validation.failed",
+        "fields": {
+          "email": [
+            "invalid_format"
+          ]
+        }
+      }
+    },
+    {
+      "method": "POST",
+      "path": "/auth/forgot-password",
+      "json": {
+        "email": "{artistEmail}"
+      },
+      "status": 202,
+      "bodyBytes": 0
+    },
+    {
+      "method": "POST",
+      "path": "/auth/forgot-password",
+      "json": {
+        "email": "unknown@phase-one.example"
+      },
+      "status": 202,
+      "bodyBytes": 0
+    },
+    {
+      "method": "POST",
+      "path": "/auth/forgot-password",
+      "json": {
+        "email": "unknown@phase-one.example"
+      },
+      "status": 429,
+      "bodyContains": {
+        "code": "rate.limited"
+      },
+      "headers": {
+        "retry-after": "{positiveSeconds}"
+      }
+    }
+  ],
+  "List pagination and scalar query boundaries": [
+    {
+      "actor": "artist",
+      "path": "/demos?page=&pageSize=&status=&sort=",
+      "status": 200,
+      "bodyContains": {
+        "page": 1,
+        "pageSize": 20
+      }
+    },
+    {
+      "actor": "artist",
+      "path": "/demos?page=999999&pageSize=100",
+      "status": 200,
+      "bodyContains": {
+        "items": [],
+        "page": 999999,
+        "pageSize": 100
+      }
+    },
+    {
+      "actor": "admin",
+      "path": "/admin/demos?page=000001&pageSize=001&q=%20%20",
+      "status": 200,
+      "bodyContains": {
+        "page": 1,
+        "pageSize": 1
+      }
+    },
+    {
+      "actor": "artist",
+      "path": "/demos?page=1000000",
+      "status": 400,
+      "body": {
+        "code": "validation.failed",
+        "fields": {
+          "page": [
+            "invalid_value"
+          ]
+        }
+      }
+    },
+    {
+      "actor": "artist",
+      "path": "/demos?page=1&page=",
+      "status": 400,
+      "body": {
+        "code": "validation.failed",
+        "fields": {
+          "page": [
+            "invalid_value"
+          ]
+        }
+      }
+    },
+    {
+      "actor": "artist",
+      "path": "/demos?page=%2B1",
+      "status": 400,
+      "body": {
+        "code": "validation.failed",
+        "fields": {
+          "page": [
+            "invalid_value"
+          ]
+        }
+      }
+    },
+    {
+      "actor": "artist",
+      "path": "/demos?pageSize=101",
+      "status": 400,
+      "body": {
+        "code": "validation.failed",
+        "fields": {
+          "pageSize": [
+            "invalid_value"
+          ]
+        }
+      }
+    },
+    {
+      "actor": "admin",
+      "path": "/admin/demos?page=0",
+      "status": 400,
+      "body": {
+        "code": "validation.failed",
+        "fields": {
+          "page": [
+            "invalid_value"
+          ]
+        }
+      }
+    },
+    {
+      "actor": "admin",
+      "path": "/admin/demos?q=&q=",
+      "status": 400,
+      "body": {
+        "code": "validation.failed",
+        "fields": {
+          "q": [
+            "invalid_value"
+          ]
+        }
+      }
+    }
+  ],
+  "UTF-16 validation uses the trimmed value where specified": [
+    {
+      "method": "POST",
+      "path": "/auth/register",
+      "json": {
+        "displayName": "🎵",
+        "email": "min@phase-one.example",
+        "password": "phase-one-fixture-only"
+      },
+      "status": 201,
+      "body": {}
+    },
+    {
+      "method": "POST",
+      "path": "/auth/register",
+      "json": {
+        "displayName": "  🎵🎵🎵🎵🎵🎵🎵🎵🎵🎵🎵🎵🎵🎵🎵🎵🎵🎵🎵🎵🎵🎵🎵🎵🎵🎵🎵🎵🎵🎵  ",
+        "email": "max@phase-one.example",
+        "password": "phase-one-fixture-only"
+      },
+      "status": 201,
+      "body": {}
+    },
+    {
+      "method": "POST",
+      "path": "/auth/register",
+      "json": {
+        "displayName": "🎵🎵🎵🎵🎵🎵🎵🎵🎵🎵🎵🎵🎵🎵🎵🎵🎵🎵🎵🎵🎵🎵🎵🎵🎵🎵🎵🎵🎵🎵🎵",
+        "email": "above@phase-one.example",
+        "password": "phase-one-fixture-only"
+      },
+      "status": 400,
+      "body": {
+        "code": "validation.failed",
+        "fields": {
+          "displayName": [
+            "too_long"
+          ]
+        }
+      }
+    },
+    {
+      "method": "POST",
+      "path": "/auth/register",
+      "json": {
+        "displayName": "Number of units",
+        "email": "key-min@phase-one.example",
+        "password": "🔒🔒🔒🔒🔒🔒"
+      },
+      "status": 201,
+      "body": {}
+    },
+    {
+      "method": "POST",
+      "path": "/auth/register",
+      "json": {
+        "displayName": "Number of units",
+        "email": "key-max@phase-one.example",
+        "password": "🔒🔒🔒🔒🔒🔒🔒🔒🔒🔒🔒🔒🔒🔒🔒🔒🔒🔒🔒🔒🔒🔒🔒🔒🔒🔒🔒🔒🔒🔒🔒🔒🔒🔒🔒🔒🔒🔒🔒🔒🔒🔒🔒🔒🔒🔒🔒🔒🔒🔒🔒🔒🔒🔒🔒🔒🔒🔒🔒🔒🔒🔒🔒🔒"
+      },
+      "status": 201,
+      "body": {}
+    },
+    {
+      "method": "POST",
+      "path": "/auth/register",
+      "json": {
+        "displayName": "Number of units",
+        "email": "key-above@phase-one.example",
+        "password": "🔒🔒🔒🔒🔒🔒🔒🔒🔒🔒🔒🔒🔒🔒🔒🔒🔒🔒🔒🔒🔒🔒🔒🔒🔒🔒🔒🔒🔒🔒🔒🔒🔒🔒🔒🔒🔒🔒🔒🔒🔒🔒🔒🔒🔒🔒🔒🔒🔒🔒🔒🔒🔒🔒🔒🔒🔒🔒🔒🔒🔒🔒🔒🔒🔒"
+      },
+      "status": 400,
+      "body": {
+        "code": "validation.failed",
+        "fields": {
+          "password": [
+            "too_long"
+          ]
+        }
+      }
+    }
+  ],
+  "Artist-only list and write with explicit administrative read": [
+    {
+      "actor": "admin",
+      "path": "/demos",
+      "status": 403,
+      "body": {
+        "code": "auth.forbidden"
+      }
+    },
+    {
+      "actor": "admin",
+      "method": "POST",
+      "path": "/demos",
+      "status": 403,
+      "body": {
+        "code": "auth.forbidden"
+      }
+    },
+    {
+      "method": "POST",
+      "path": "/demos",
+      "status": 401,
+      "body": {
+        "code": "auth.unauthenticated"
+      }
+    },
+    {
+      "actor": "artist",
+      "path": "/demos/{ownedDemo}",
+      "status": 200
+    },
+    {
+      "actor": "artist2",
+      "path": "/demos/{ownedDemo}",
+      "status": 404,
+      "body": {
+        "code": "demo.not_found"
+      }
+    },
+    {
+      "actor": "admin",
+      "path": "/demos/{ownedDemo}",
+      "status": 200
+    }
+  ],
+  "Media HTTP and implicit methods": [
+    {
+      "actor": "artist",
+      "method": "HEAD",
+      "path": "/demos",
+      "status": 200,
+      "bodyBytes": 0
+    },
+    {
+      "method": "HEAD",
+      "path": "/me",
+      "status": 401,
+      "bodyBytes": 0
+    },
+    {
+      "method": "HEAD",
+      "path": "/auth/login",
+      "status": 404,
+      "bodyBytes": 0
+    },
+    {
+      "method": "OPTIONS",
+      "path": "/auth/login",
+      "status": 404,
+      "body": {
+        "code": "not_found"
+      },
+      "absentHeaders": [
+        "allow",
+        "access-control-allow-origin"
+      ]
+    },
+    {
+      "method": "OPTIONS",
+      "path": "/admin/demos",
+      "status": 404,
+      "body": {
+        "code": "not_found"
+      },
+      "absentHeaders": [
+        "allow",
+        "access-control-allow-origin"
+      ]
+    },
+    {
+      "actor": "artist2",
+      "method": "HEAD",
+      "path": "/demos/{ownedDemo}/audio",
+      "status": 404,
+      "bodyBytes": 0
+    },
+    {
+      "actor": "artist",
+      "method": "HEAD",
+      "path": "/demos/{ownedDemo}/audio",
+      "headersIn": {
+        "range": "bytes=0-7"
+      },
+      "status": 200,
+      "bodyBytes": 0,
+      "headers": {
+        "content-length": "{mediaSize}",
+        "accept-ranges": "bytes",
+        "cache-control": "private, no-store",
+        "x-content-type-options": "nosniff",
+        "content-type": "audio/mpeg"
+      },
+      "absentHeaders": [
+        "content-range"
+      ]
+    },
+    {
+      "actor": "admin",
+      "path": "/demos/{ownedDemo}/audio",
+      "headersIn": {
+        "range": "BYTES=0-7"
+      },
+      "status": 206,
+      "bodyBytes": 8,
+      "headers": {
+        "content-range": "bytes 0-7/{mediaSize}",
+        "accept-ranges": "bytes",
+        "cache-control": "private, no-store",
+        "x-content-type-options": "nosniff"
+      }
+    },
+    {
+      "actor": "artist",
+      "path": "/demos/{ownedDemo}/audio",
+      "headersIn": {
+        "range": "bytes=0-7,8-15"
+      },
+      "status": 200,
+      "bodyBytes": "{mediaSize}",
+      "absentHeaders": [
+        "content-range"
+      ]
+    },
+    {
+      "actor": "artist",
+      "path": "/demos/{ownedDemo}/audio",
+      "headersIn": {
+        "range": "bytes=bogus"
+      },
+      "status": 200,
+      "bodyBytes": "{mediaSize}",
+      "absentHeaders": [
+        "content-range"
+      ]
+    },
+    {
+      "actor": "artist",
+      "path": "/demos/{ownedDemo}/audio",
+      "headersIn": {
+        "range": "bytes=0-7",
+        "if-range": "\"unavailable\""
+      },
+      "status": 200,
+      "bodyBytes": "{mediaSize}",
+      "absentHeaders": [
+        "content-range"
+      ]
+    },
+    {
+      "actor": "artist",
+      "path": "/demos/{ownedDemo}/audio",
+      "headersIn": {
+        "range": "bytes=99999999-"
+      },
+      "status": 416,
+      "bodyBytes": 0,
+      "headers": {
+        "content-range": "bytes */{mediaSize}",
+        "accept-ranges": "bytes",
+        "cache-control": "private, no-store",
+        "x-content-type-options": "nosniff"
+      }
+    }
+  ]
+}

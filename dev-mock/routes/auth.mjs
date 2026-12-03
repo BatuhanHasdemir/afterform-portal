@@ -85,7 +85,10 @@ export function authRoutes(ctx) {
     if (wait !== null) return sendError(res, 429, 'rate.limited', { retryAfterSeconds: wait });
 
     const { email } = jsonBody(req);
-    const user = typeof email === 'string' ? store.findUserByEmail(email) : null;
+    const fields = fieldErrors({ email: validateEmail(email) });
+    if (fields) return validationFailed(res, fields);
+
+    const user = store.findUserByEmail(email);
     if (user) {
       const token = randomBytes(32).toString('base64url');
       store.addResetToken(user.id, token, Date.now() + settings.resetTokenTtlMs);

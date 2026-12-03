@@ -1,0 +1,9 @@
+<Solution>
+  <Folder Name="/src/">
+    <Project Path="src/Afterform.Web/Afterform.Web.csproj" />
+  </Folder>
+  <Folder Name="/tests/">
+    <Project Path="tests/Afterform.UnitTests/Afterform.UnitTests.csproj" />
+    <Project Path="tests/Afterform.IntegrationTests/Afterform.IntegrationTests.csproj" />
+  </Folder>
+</Solution>

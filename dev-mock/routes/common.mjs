@@ -31,6 +31,8 @@ export function validationFailed(res, fields) {
   sendError(res, 400, 'validation.failed', fields ? { fields } : {});
 }
 
+export const MAX_PAGE = 999_999;
+
 export function parseListQuery(query, { allowSearch = false } = {}) {
   const checks = {};
   const read = (name) => {
@@ -50,7 +52,7 @@ export function parseListQuery(query, { allowSearch = false } = {}) {
   if (!SORT_ORDERS.includes(sort)) checks.sort = 'invalid_value';
 
   const page = readInteger(read('page'), 1);
-  if (page === null || page < 1) checks.page = 'invalid_value';
+  if (page === null || page < 1 || page > MAX_PAGE) checks.page = 'invalid_value';
 
   const pageSize = readInteger(read('pageSize'), PAGINATION.defaultPageSize);
   if (pageSize === null || pageSize < 1 || pageSize > PAGINATION.maxPageSize) {

@@ -1,0 +1,7 @@
+# Inspector test evidence
+
+The Node tests in `tests/unit/inspector.test.js` test allowed and malformed envelope versions, source/stage restrictions, extra fields, hidden secrets and getters, stale callbacks, capture expiration, playback, error isolation and deterministic examples. The education tests use independent Node PBKDF2, HMAC and SHA-256 rather than deriving expected values with the Inspector code.
+
+The Chrome tests in `tests/e2e-dotnet/inspector.spec.js` use fresh Local accounts on the actual ASP.NET Core and MySQL stack. They cover registration and sign-in, post-registration guest state, navigation, recovery and replacement, generic login failure, the normal stale CSRF rejection and retry, and a sanitized server error during a scoped database interruption. They also check replay silence, view and storage privacy, mobile overflow, keyboard navigation, reduced motion, modal focus, the sample clock, SHA-256 round selection and rendering failure isolation. The browser restores the disposable database after its fault test. The separate Phase 3 outage matrix runs against the same approved backend.
+
+The Phase 4 Browser config inherits disabled traces, screenshots and video for tests that use recovery. Visual QA of the split and stacked layouts uses blank forms and synthetic examples. The Express browser runner and the actual .NET runner remain separate. [Commands and observed results](DEVELOPER_REPORT.md#p-netmysql-and-browser-verification)

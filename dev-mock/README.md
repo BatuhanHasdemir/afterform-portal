@@ -33,16 +33,17 @@ Tüm sayılar `settings.mjs` içindedir.
 | Parola saklama | PBKDF2-HMAC-SHA512, 220.000 iterasyon, kullanıcı başına 16 bayt rastgele tuz, 32 bayt çıktı |
 | Giriş kilidi | Aynı e-posta için 5. başarısız denemede 15 dk; e-posta kayıtlı olmasa da aynı |
 | Giriş istek sınırı | IP başına dakikada 10 |
-| Parola sıfırlama isteği | IP başına 15 dakikada 5 (`429 rate.limited`) |
+| Parola sıfırlama isteği | IP başına 15 dakikada 5 (`429 rate.limited`). Eksik/geçersiz adres 400, biçimi geçerli adres bilinse de bilinmese de boş 202. |
 | Sıfırlama belirteci | 60 dk geçerli, tek kullanımlık, yalnızca SHA-256 özeti saklanır; parola sıfırlanınca kullanıcının oturumları kapanır |
 | Oturum | 8 saat kayan süre; çerez `HttpOnly`, `SameSite=Lax` (HTTPS'te `Secure`) |
 | CSRF | `GET /api/csrf` belirteci + `HttpOnly` çerez; belirteç kimliğe bağlıdır, giriş ve çıkışta geçersizleşir |
 | Yükleme | Akış sırasında SHA-256. Yalnızca MP3: uzantı `.mp3` ve dosya başında ID3v2 etiketi ya da MPEG Layer III çerçeve başlığı (bildirilen tür dikkate alınmaz), değilse `415 upload.unsupported_type`. 100 MB (100.000.000 bayt) üstü `413 upload.too_large`. Kayıtta tür `audio/mpeg` |
-| Ses | `Range` desteği (206); `audio/*` dışındaki türler `application/octet-stream` olarak sunulur |
+| Demo rolleri | Sanatçı kendi listesini görür ve yükler. Ayrıntı ve ses, sahip veya yöneticiye açıktır. |
+| Ses | Tek bayt aralığı 206, aralık karşılanamıyorsa boş 416 ve `Content-Range`. HEAD tam uzunluğu gövdesiz verir. |
 
 ## Sözleşme belgesi
 
-`openapi.mjs`, ARCHITECTURE §7'nin OpenAPI 3.1 karşılığını tutar ve `npm run openapi` ile `docs/openapi.yaml` dosyasını yazar. Bir uç nokta eklenir ya da değişirse aynı değişiklik burada da yapılır; `tests/integration/contract.test.js` mock ile belge ayrışırsa başarısız olur.
+OpenAPI 3.1 çıktısını `npm run openapi` üretir. [Phase 1 sözleşme kararları](../docs/phases/phase-01/API_CONTRACT_DECISIONS.md) JSON, HEAD/OPTIONS ve sorgu kurallarını içerir. [Bağımsız HTTP vakaları](../tests/contract/phase-01-cases.json) beklenen sonuçları uygulama sabitlerinden bağımsız tutar.
 
 ## Geliştirme yardımcıları
 

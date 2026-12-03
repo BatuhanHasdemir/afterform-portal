@@ -9,6 +9,8 @@ export function apiRoutes(ctx) {
   const router = Router();
 
   router.use((req, res, next) => {
+    // The same-origin contract does not advertise Express's implicit OPTIONS discovery.
+    if (req.method === 'OPTIONS') return sendError(res, 404, 'not_found');
     req.cookies = parseCookies(req.headers.cookie);
     const sessionId = req.cookies.get(SESSION_COOKIE);
     const session = sessions.resolve(sessionId);
@@ -22,7 +24,11 @@ export function apiRoutes(ctx) {
 
   // Checked before any body is read, so a forged request never reaches parsing or uploads.
   router.use(csrf.middleware());
-  router.use(express.json({ limit: settings.jsonBodyLimit, type: 'application/json' }));
+  const readJson = express.json({ limit: settings.jsonBodyLimit, type: 'application/json' });
+  router.use((req, res, next) => {
+    if (req.method === 'POST' || req.method === 'PATCH') return readJson(req, res, next);
+    next();
+  });
 
   router.use(authRoutes(ctx));
   router.use(demoRoutes(ctx));

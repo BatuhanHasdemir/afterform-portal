@@ -1,7 +1,7 @@
 // The part of JSON Schema 2020-12 that docs/openapi.yaml uses: $ref into the same document,
 // type (one or several), properties, required, additionalProperties (false or a schema), items,
 // enum, minLength/maxLength, pattern, minimum/maximum, minItems, maxProperties, allOf and the
-// date-time format. Anything else in a schema is ignored, so a schema must not rely on it.
+// date-time format, plus the contract's UTF-16 length extension. Anything else in a schema is ignored, so a schema must not rely on it.
 
 const TYPES = {
   string: (value) => typeof value === 'string',
@@ -36,11 +36,18 @@ export function validate(schema, value, root, path = '$') {
       return problems;
     }
   }
+  if ('const' in schema && schema.const !== value) fail(`expected ${JSON.stringify(schema.const)}`);
   if (schema.enum && !schema.enum.includes(value)) fail(`${JSON.stringify(value)} is not one of ${schema.enum.join(', ')}`);
 
   if (typeof value === 'string') {
-    if (schema.minLength !== undefined && value.length < schema.minLength) fail(`shorter than ${schema.minLength}`);
-    if (schema.maxLength !== undefined && value.length > schema.maxLength) fail(`longer than ${schema.maxLength}`);
+    const codePoints = [...value].length;
+    if (schema.minLength !== undefined && codePoints < schema.minLength) fail(`shorter than ${schema.minLength}`);
+    if (schema.maxLength !== undefined && codePoints > schema.maxLength) fail(`longer than ${schema.maxLength}`);
+    const utf16 = schema['x-afterform-length'];
+    if (utf16) {
+      const length = (utf16.trim ? value.trim() : value).length;
+      if (length < utf16.min || length > utf16.max) fail(`expected ${utf16.min}–${utf16.max} UTF-16 code units`);
+    }
     if (schema.pattern && !new RegExp(schema.pattern, 'u').test(value)) fail(`does not match ${schema.pattern}`);
     if (schema.format === 'date-time' && !DATE_TIME.test(value)) fail('not an ISO-8601 UTC date-time');
   }
