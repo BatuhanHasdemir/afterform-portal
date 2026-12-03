@@ -7,12 +7,14 @@ import { errorKey } from '../core/errors.js';
 import { bootPage, loginLink } from '../core/guard.js';
 import { validateDisplayName, validateEmail, validatePassword } from '../core/validators.js';
 import { register } from '../services/auth.js';
+import { attachInspector, finishAuthPage } from '../inspector/mount.js';
 
 const next = new URLSearchParams(location.search).get('next');
 
 const context = await bootPage({ access: 'guest' });
 if (context) {
   const form = /** @type {HTMLFormElement} */ (qs('#register-form'));
+  const inspector = attachInspector(form.closest('.auth'), 'registration');
   const password = /** @type {HTMLInputElement} */ (qs('#register-password'));
 
   qs('[data-login-link]').setAttribute('href', loginLink({ next }));
@@ -21,6 +23,7 @@ if (context) {
   wirePasswordStrength(password, qs('#register-password-strength'));
 
   enhanceForm(form, {
+    onValidationFailure: inspector.validation,
     fields: {
       displayName: { validate: validateDisplayName, limits: FIELD_LIMITS.displayName },
       email: { validate: validateEmail, limits: FIELD_LIMITS.email },
@@ -34,9 +37,9 @@ if (context) {
         displayName: values.displayName,
         email: values.email,
         password: values.password,
-      });
+      }, inspector.begin());
       // No automatic sign-in: the new account signs in like any other.
-      location.assign(loginLink({ next, notice: 'registered' }));
+      finishAuthPage(form, loginLink({ next, notice: 'registered' }), inspector.review());
     },
     onError(error, controller) {
       if (error.code !== 'auth.email_taken') return false;

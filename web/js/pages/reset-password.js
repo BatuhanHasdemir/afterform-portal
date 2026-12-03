@@ -5,6 +5,7 @@ import { qs } from '../core/dom.js';
 import { bootPage, loginLink } from '../core/guard.js';
 import { validatePassword } from '../core/validators.js';
 import { resetPassword } from '../services/auth.js';
+import { attachInspector, finishAuthPage } from '../inspector/mount.js';
 
 const params = new URLSearchParams(location.search);
 const email = params.get('email') ?? '';
@@ -16,6 +17,7 @@ if (location.search) history.replaceState(null, '', location.pathname);
 const context = await bootPage({ access: 'guest' });
 if (context) {
   const form = /** @type {HTMLFormElement} */ (qs('#reset-form'));
+  const inspector = attachInspector(form.closest('.auth'), 'recovery_apply');
   const password = /** @type {HTMLInputElement} */ (qs('#reset-password'));
 
   const showInvalid = () => {
@@ -32,6 +34,7 @@ if (context) {
     wirePasswordStrength(password, qs('#reset-password-strength'));
 
     enhanceForm(form, {
+      onValidationFailure: inspector.validation,
       fields: {
         newPassword: {
           validate: validatePassword,
@@ -39,8 +42,8 @@ if (context) {
         },
       },
       async submit({ newPassword }) {
-        await resetPassword({ email, token, newPassword });
-        location.assign(loginLink({ notice: 'password_reset' }));
+        await resetPassword({ email, token, newPassword }, inspector.begin());
+        finishAuthPage(form, loginLink({ notice: 'password_reset' }), inspector.review());
       },
       onError(error) {
         if (error.code !== 'auth.reset_token_invalid') return false;

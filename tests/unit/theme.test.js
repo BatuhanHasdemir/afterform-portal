@@ -108,6 +108,24 @@ describe('theme choice', () => {
     assert.deepEqual(heard, ['dark']);
   });
 
+  test('listeners see the applied theme with and without the transition', () => {
+    const heard = [];
+    const stop = theme.onThemeChange((current) => heard.push(current));
+    let applyTransition;
+    globalThis.document.startViewTransition = (apply) => { applyTransition = apply; };
+    try {
+      theme.setTheme('dark');
+      assert.deepEqual(heard, []);
+      applyTransition();
+      assert.deepEqual(heard, ['dark']);
+      theme.setTheme('light', { animate: false });
+      assert.equal(theme.getTheme(), 'light');
+      assert.deepEqual(heard, ['dark', 'light']);
+    } finally {
+      stop();
+    }
+  });
+
   test('with storage blocked the choice still applies to the page', () => {
     globalThis.localStorage = { setItem: () => { throw new Error('QuotaExceededError'); } };
     theme.setTheme('light');

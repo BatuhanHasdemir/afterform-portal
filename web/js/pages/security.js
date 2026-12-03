@@ -12,6 +12,7 @@ import { bootPage } from '../core/guard.js';
 import { onLangChange } from '../core/i18n.js';
 import { bytesToHex } from '../lab/hex.js';
 import { derive, randomSalt } from '../lab/pbkdf2.js';
+import { attachInspector } from '../inspector/mount.js';
 
 // Each card shows its idea with a real computation from this browser; nothing here is mocked.
 
@@ -19,6 +20,7 @@ import { derive, randomSalt } from '../lab/pbkdf2.js';
 const SAMPLE_PASSWORD = 'after-form-demo';
 
 const context = await bootPage({ access: 'public' });
+attachInspector(document.querySelector('#inspector'), null);
 glassOver(qs('[data-scene-head]'));
 // The way to the submissions is for artists; the team reviews demos from its own panel.
 if (context?.user?.role === 'admin') qs('.security-section__link').hidden = true;

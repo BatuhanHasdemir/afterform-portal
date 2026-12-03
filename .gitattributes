@@ -1,2 +1,4 @@
 * text=auto eol=lf
 *.woff2 binary
+
+/infra/mysql/*.sh text eol=lf

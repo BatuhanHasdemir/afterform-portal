@@ -18,7 +18,7 @@ const readDb = () => {
   return { text, data: JSON.parse(text) };
 };
 
-test('passwords are stored as PBKDF2-HMAC-SHA512, 220,000 iterations, a distinct 16-byte salt each', () => {
+test('passwords are stored as PBKDF2-HMAC-SHA512, 220,000 iterations, a distinct 16-byte salt each and a 32-byte key', () => {
   const { text, data } = readDb();
   const salts = new Set();
 
@@ -34,7 +34,8 @@ test('passwords are stored as PBKDF2-HMAC-SHA512, 220,000 iterations, a distinct
     salts.add(salt);
 
     const expected = Buffer.from(hash, 'base64');
-    const derived = pbkdf2Sync(seeded.password, saltBytes, iterations, expected.length, 'sha512');
+    assert.equal(expected.length, 32);
+    const derived = pbkdf2Sync(seeded.password, saltBytes, iterations, 32, 'sha512');
     assert.deepEqual(derived, expected, `stored hash of ${seeded.email} does not verify`);
   }
   assert.equal(salts.size, SEED.users.length);

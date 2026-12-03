@@ -26,8 +26,9 @@ export function getTheme() {
 /**
  * Remembered on this device only. Until something is chosen the page follows the system.
  * @param {Theme} theme
+ * @param {{animate?: boolean}} [options]
  */
-export function setTheme(theme) {
+export function setTheme(theme, { animate = true } = {}) {
   try {
     localStorage.setItem(STORAGE_KEY, theme);
   } catch {
@@ -35,12 +36,11 @@ export function setTheme(theme) {
   }
   const apply = () => {
     document.documentElement.dataset.theme = theme;
+    notify();
   };
-  // A short cross-fade instead of a hard cut, where the browser can do it and motion is welcome.
   const reduce = matchMedia('(prefers-reduced-motion: reduce)').matches;
-  if (typeof document.startViewTransition === 'function' && !reduce) document.startViewTransition(apply);
+  if (animate && !reduce && typeof document.startViewTransition === 'function') document.startViewTransition(apply);
   else apply();
-  notify();
 }
 
 function notify() {

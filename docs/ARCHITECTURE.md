@@ -12,7 +12,7 @@ AFTER/FORM kurgusal bir müzik şirketidir. Portal iki iş yapar:
 1. **Sanatçı portalı.** Sanatçılar hesap açar, giriş yapar, demo yükler ve değerlendirme durumunu izler. Yönetici durumları günceller. Parola saklama (PBKDF2-HMAC-SHA512, tuz, iterasyon) ve dosya bütünlüğü (SHA-256) bu portalda gerçek bir uygulama bağlamında çalışır.
 2. **Hash Lab.** Özet fonksiyonlarının iç yapısını (dolgu, mesaj çizelgesi, sıkıştırma turları), çığ etkisini ve parola özetleme maliyetini tarayıcıda gösteren deney ekranları. Tamamen istemci tarafıdır.
 
-Bu aşamada yalnızca frontend yazılır. Backend (ASP.NET Core, Identity, EF Core, MySQL, Docker) sonradan gelir; bu doküman onun uyacağı sözleşmeyi tanımlar (§7). Geliştirme sırasında sözleşmeyi uygulayan bir Node mock sunucusu (`dev-mock/`) backend yerine geçer.
+Statik frontend, geliştirme sırasında sözleşmeyi uygulayan Node/Express API (`dev-mock/`) ile çalışır. Hedef ASP.NET Core, Identity, EF Core, MySQL ve Docker mimarisi sonraki aşamaya aittir. Bkz. §7 ve §13.
 
 Kapsam dışı: yeni kriptografik algoritma tasarlamak, e-posta gönderimi ve doğrulaması, ödeme, mobil uygulama.
 
@@ -147,7 +147,7 @@ Her liste ve veri sayfasında dört durum zorunludur: **yükleniyor** (iskelet),
 
 ## 7. API sözleşmesi
 
-Backend bu sözleşmeye uyar; mock da aynısını uygular. Sözleşme değişirse bu bölüm, mock ve `docs/openapi.yaml` birlikte güncellenir. `docs/openapi.yaml` elle düzenlenmez: kaynağı `dev-mock/openapi.mjs`, yeniden yazan komut `npm run openapi`.
+Wire şemaları [OpenAPI](openapi.yaml) dosyasındadır. HTTP, doğrulama ve yetki kararlarının ayrıntıları [Phase 1 API sözleşmesindedir](phases/phase-01/API_CONTRACT_DECISIONS.md). YAML, `dev-mock/openapi.mjs` kaynağından `npm run openapi` ile üretilir.
 
 **Genel kurallar**
 
@@ -156,7 +156,7 @@ Backend bu sözleşmeye uyar; mock da aynısını uygular. Sözleşme değişirs
 - Oturum: `HttpOnly`, `SameSite=Lax` çerez (HTTPS'te `Secure`). Frontend çerezi hiçbir zaman okumaz; oturum durumunu `GET /api/me` ile öğrenir.
 - Hata gövdesi: `{ "code": "...", "fields"?: { "email": ["required"] }, "retryAfterSeconds"?: 900 }`. Serbest metin mesajı yoktur.
 - `fields` değerleri yalnızca şu kodlardır: `required`, `too_short`, `too_long`, `invalid_format`, `invalid_value`.
-- Sayfalama: `?page=1&pageSize=20` → `{ items, total, page, pageSize }`. `page` ≥ 1, `pageSize` 1–100 (varsayılan 20); aralık dışı değer → 400 `validation.failed`.
+- Sayfalama `page` 1–999.999 (varsayılan 1), `pageSize` 1–100 (varsayılan 20). Bilinen bir parametre yinelenirse 400, tek boş değer yok sayılır. Her sıralamada eşit değerler artan kimlikle çözülür.
 - Sıralama: `sort` ∈ `newest` (varsayılan; `createdAt` azalan), `oldest` (`createdAt` artan), `updated` (`updatedAt` azalan), `title` (A→Z). Geçersiz değer → 400 `validation.failed`.
 - Bilinmeyen `/api` yolu → 404 `not_found`.
 - `/api/*` yanıtları `Cache-Control: no-store`.
@@ -167,21 +167,22 @@ Backend bu sözleşmeye uyar; mock da aynısını uygular. Sözleşme değişirs
 |--------|-----|-------|--------|---------|
 | GET | `/api/csrf` | — | 200 `{ token }` (+ antiforgery çerezi) | — |
 | GET | `/api/me` | — | 200 `User` | 401 `auth.unauthenticated` |
-| POST | `/api/auth/register` | `{ displayName, email, password }` | 201 `{}` | 400 `validation.failed`, 409 `auth.email_taken`¹ |
+| POST | `/api/auth/register` | `{ displayName, email, password }` | 201 `{}` | 400 `validation.failed`, 409 `auth.email_taken` |
 | POST | `/api/auth/login` | `{ email, password }` | 200 `{ user }` | 400 `validation.failed` (alan boş), 401 `auth.invalid_credentials`, 429 `auth.too_many_attempts` |
-| POST | `/api/auth/logout` | — | 204 | — |
-| POST | `/api/auth/forgot-password` | `{ email }` | 202 (her zaman) | 429 `rate.limited` |
+| POST | `/api/auth/logout` | — | 204 | 400 `validation.failed` (bozuk JSON) |
+| POST | `/api/auth/forgot-password` | `{ email }` | 202 (geçerli adres biçimi) | 400 `validation.failed`, 429 `rate.limited` |
 | POST | `/api/auth/reset-password` | `{ email, token, newPassword }` | 204 | 400 `auth.reset_token_invalid`, 400 `validation.failed` |
-| GET | `/api/demos` | `status?, sort?, page?, pageSize?` | 200 `Page<Demo>` | 401 |
-| POST | `/api/demos` | multipart: `title, genre, note?, file` | 201 `Demo` | 400 `validation.failed`, 413 `upload.too_large`, 415 `upload.unsupported_type` |
+| GET | `/api/demos` | Sanatçı, `status?, sort?, page?, pageSize?` | 200 `Page<Demo>` | 400, 401, 403 |
+| POST | `/api/demos` | Sanatçı, multipart `title, genre, note?, file` | 201 `Demo` + `Location` | 400, 401, 403, 413 `upload.too_large`, 415 `upload.unsupported_type` |
 | GET | `/api/demos/{id}` | — | 200 `Demo` | 401, 404 `demo.not_found` |
-| GET | `/api/demos/{id}/audio` | `Range` başlığı | 200/206 ses akışı | 401, 404 `demo.not_found` |
-| GET | `/api/admin/demos` | `status?, q?, sort?, page?, pageSize?` | 200 `Page<AdminDemo>` | 401, 403 `auth.forbidden` |
+| GET | `/api/demos/{id}/audio` | Sahip veya yönetici, tek `Range` | 200/206 ses akışı | 401, 404 `demo.not_found`, 416 + `Content-Range` |
+| GET | `/api/admin/demos` | Yönetici, `status?, q?, sort?, page?, pageSize?` | 200 `Page<AdminDemo>` | 400, 401, 403 `auth.forbidden` |
 | GET | `/api/admin/demos/{id}` | — | 200 `AdminDemo` | 401, 403 `auth.forbidden`, 404 `demo.not_found` |
-| PATCH | `/api/admin/demos/{id}/status` | `{ status, statusNote? }`² | 200 `AdminDemo` | 400, 403, 404 |
+| PATCH | `/api/admin/demos/{id}/status` | Yönetici, `{ status, statusNote? }`¹ | 200 `AdminDemo` | 400, 401, 403, 404 |
 
-¹ E-posta numaralandırma riski nedeniyle backend ya 409 döner ya da her zaman 201 döner; frontend ikisini de destekler.
-² `statusNote` gönderilmezse veya boşsa `null` olur; önceki not yeni duruma taşınmaz.
+¹ `statusNote` gönderilmezse, `null` ise veya boşsa önceki not temizlenir.
+
+CSRF hatası yazma isteklerinde gövde ayrıştırılmadan önce gelir. Bozuk JSON, `fields` olmadan 400 dönebilir. HEAD, GET ile aynı yetki ve durum kodunu kullanır ve gövde dönmez. Ses HEAD isteği Range yok sayar. API OPTIONS isteği 404 döner.
 
 **Tipler** (`core/types.js` içinde JSDoc olarak yazılır)
 
@@ -226,7 +227,7 @@ Backend bu sözleşmeye uyar; mock da aynısını uygular. Sözleşme değişirs
 - Başarısız girişte e-postanın mı parolanın mı yanlış olduğu söylenmez.
 - Aynı e-posta için 5 başarısız denemeden sonra 15 dakika bekleme uygulanır. Sayaç e-posta bazında tutulur ve e-posta kayıtlı olmasa da aynı davranır. Ayrıca giriş uç noktasında IP başına dakikada 10 istek sınırı vardır. İkisi de `429 auth.too_many_attempts` + `Retry-After` başlığı + `retryAfterSeconds` döner. Sınıra ulaşan 5. başarısız deneme de 429 ile yanıtlanır (1–4. denemeler 401; Identity'nin `AccessFailedAsync` davranışı); bekleme süresince doğru parola da 429 alır.
 - Kilit mesajı sebebi anlatır, hesabı değil: TR "Çok fazla başarısız giriş denemesi. {dakika} dakika sonra tekrar dene." / EN "Too many failed sign-in attempts. Try again in {minutes} minutes." (`dakika = ceil(retryAfterSeconds / 60)`). "Hesap" ve "kilit" sözcükleri geçmez; kalan deneme hakkı gösterilmez.
-- Parola sıfırlama yanıtı e-postanın kayıtlı olup olmadığına bakmaksızın aynıdır: "Bu e-posta kayıtlıysa sıfırlama bağlantısı gönderildi."
+- Biçimi geçerli e-posta için parola sıfırlama yanıtı, adresin kayıtlı olup olmadığına bakmaksızın aynıdır: "Bu e-posta kayıtlıysa sıfırlama bağlantısı gönderildi."
 - Oturum açıldığında ve kapandığında CSRF belirteci geçersizleşir; frontend `csrf.reset()` çağırır.
 - Başka sanatçının kaydı için 404 döner. Ses uç noktası sahibine ve yöneticiye açıktır.
 
@@ -238,7 +239,7 @@ Backend bu sözleşmeye uyar; mock da aynısını uygular. Sözleşme değişirs
 - Sınır üstü dosya okunurken kesilir: 413 `upload.too_large`. Alan hataları (400) biçimden önce denetlenir; alanlar geçerliyken MP3 olmayan dosya 415 `upload.unsupported_type` alır ve saklanmaz.
 - SHA-256 özeti sunucuda dosya okunurken hesaplanır ve `Demo.file.sha256` olarak döner.
 
-**Form sınırları** (`FIELD_LIMITS`, `PASSWORD_RULES`; tek yer `config.js`)
+**Form sınırları** (`FIELD_LIMITS` ve `PASSWORD_RULES`, UTF-16 kod birimi)
 
 | Alan | Kural |
 |------|-------|
@@ -432,27 +433,27 @@ Bunlara ek olarak Node `crypto` (`sha256`, `sha1`, `md5`, `sha3-256`, `pbkdf2Syn
 
 **Uçtan uca** (Playwright, `tests/e2e/`, `npm run e2e`): giriş → yükleme → özet görünür → dosya doğrulama → çıkış; kilit geri sayımı; dil değişimi kalıcı; yönetici durumu değiştirir ve sanatçı yeni durumu görür, sanatçı yönetim paneline giremez; klavyeyle tur gezinme; karşılaştırmada altı özet. Her test seed'den başlar; sayfa hatası, konsol hatası veya CSP ihlali testi düşürür.
 
-**Sözleşme uyumu** (`tests/integration/contract.test.js`): `docs/openapi.yaml` ile mock birbirinin aynasıdır; belgedeki her uç nokta mock'ta, mock'taki her uç nokta belgede bulunur, mock'un verdiği her yanıt belgede listelenmiş bir durum koduyla ve şemaya uyan bir gövdeyle gelir, belgedeki her yanıt da testlerde en az bir kez üretilir. Dosyanın `dev-mock/openapi.mjs` ile güncel olduğu da denetlenir.
+**Sözleşme uyumu** (`tests/integration/contract.test.js` ve `contract-policy.test.js`) 14 açık işlemin yönlendirmesini, örnek HTTP yanıtlarını ve YAML eşitliğini denetler. [Bağımsız vakalar](../tests/contract/phase-01-cases.json) doğrulama, yetki ve medya sınırlarını kapsar.
 
 ---
 
 ## 13. Backend'e devir (sonraki aşama)
 
-Bu bölüm bilgi içindir, mevcut işin parçası değildir. Sözleşmenin ASP.NET Core karşılıkları:
+Uygulama planı [hedef mimaride](phases/phase-01/TARGET_ARCHITECTURE.md), kayıt ve eşzamanlılık kuralları [veri modelinde](phases/phase-01/DATA_MODEL.md), eğitim katmanı [Inspector tasarımında](phases/phase-01/SECURITY_INSPECTOR_DESIGN.md) yer alır.
 
 | Sözleşme | ASP.NET Core karşılığı |
 |----------|------------------------|
 | Parola saklama | Identity `PasswordHasher` (V3 biçimi; PBKDF2-HMAC-SHA512, 220.000 iterasyon) |
-| Kilitleme | `Lockout.MaxFailedAccessAttempts = 5`, `DefaultLockoutTimeSpan = 15 dk`; var olmayan e-posta için de aynı davranış |
+| Kilitleme | Normalize edilmiş e-posta için özel, sınırlı sayaç ve bilinen/bilinmeyen adreslerde aynı 5 deneme / 15 dakika davranışı |
 | İstek sınırı | `AddRateLimiter`: giriş uç noktasında IP başına dakikada 10 |
-| Oturum | Identity uygulama çerezi: `HttpOnly`, `SameSite=Lax`, HTTPS'te `Secure` |
-| CSRF | `IAntiforgery`; `GET /api/csrf` belirteç üretir; başlık adı `X-CSRF-TOKEN` (`AntiforgeryOptions.HeaderName`) |
+| Oturum | Identity çerezi, sunucuda etkin oturum ve kimlik bilgisi sürümü denetimi |
+| CSRF | Canlı HMAC-SHA256, etkin oturuma bağlı çerez çifti ve mevcut `X-CSRF-TOKEN` başlığı |
 | Sahiplik | Kaynak sorgusunda `OwnerId == currentUser`; yoksa 404 |
 | Dosya özeti | Yükleme akışı okunurken `IncrementalHash.CreateHash(HashAlgorithmName.SHA256)` |
 | Özel depo | `wwwroot` dışında dizin veya Docker volume; ses uç noktası yetki kontrolü + Range |
 | Statik dosyalar | `web/` → `wwwroot`; `UseDefaultFiles` + `UseStaticFiles` |
 | Başlıklar | §8'deki CSP ve diğerleri middleware ile; yayında `Strict-Transport-Security` |
-| Docker | İki konteyner: uygulama ve MySQL; yükleme dizini volume |
+| Docker | Uygulama, özel MySQL ve tek seferlik migration görevi. Ayrı özel dosya ve anahtar dizinleri. |
 | Veri erişimi | EF Core + migration; MySQL |
 
 ---

@@ -2,6 +2,8 @@
 import { API_BASE, LOGIN_PATH, REQUEST_TIMEOUT_MS } from './config.js';
 import * as csrf from './csrf.js';
 import { ApiError, NETWORK_ERROR, SERVER_ERROR, apiErrorFrom } from './errors.js';
+import { notify, publicFailure } from '../inspector/observe.js';
+/** @import { Observer } from '../inspector/observe.js' */
 
 const UNSAFE_METHODS = new Set(['POST', 'PUT', 'PATCH', 'DELETE']);
 
@@ -10,6 +12,7 @@ const UNSAFE_METHODS = new Set(['POST', 'PUT', 'PATCH', 'DELETE']);
  * @property {Record<string, string | number | null | undefined>} [query]
  * @property {AbortSignal} [signal]
  * @property {boolean} [redirectOnUnauthenticated] defaults to true
+ * @property {Observer} [observe] sanitized discovery of existing browser request boundaries
  */
 
 /**
@@ -88,45 +91,81 @@ async function request(method, path, body, options = {}) {
   const payload = body === undefined ? undefined : JSON.stringify(body);
   if (payload !== undefined) headers['Content-Type'] = 'application/json';
 
-  for (let attempt = 0; ; attempt += 1) {
-    if (unsafe) headers['X-CSRF-TOKEN'] = await csrfToken();
-    const response = await send(
-      apiUrl(path, options.query),
-      { method, headers, body: payload, credentials: 'same-origin', cache: 'no-store' },
-      options.signal,
-    );
-    const data = await readJson(response);
-    if (response.ok) return data;
+  let submitted = false;
+  let inRequest = false;
+  try {
+    for (let attempt = 0; ; attempt += 1) {
+      inRequest = false;
+      if (unsafe) headers['X-CSRF-TOKEN'] = await csrfToken(options.observe);
+      if (!submitted) notify(options.observe, 'request_start');
+      submitted = true;
+      inRequest = true;
+      const response = await send(
+        apiUrl(path, options.query),
+        { method, headers, body: payload, credentials: 'same-origin', cache: 'no-store' },
+        options.signal,
+      );
+      const data = await readJson(response);
+      if (response.ok) {
+        if (unsafe) notify(options.observe, 'request_result', 'success', response.status);
+        notify(options.observe, 'request_outcome', 'success', response.status);
+        return data;
+      }
 
-    const error = apiErrorFrom(response.status, data, response.headers.get('Retry-After'));
-    // A stale token is expected after the server rotates it; one retry with a fresh token is
-    // enough, a second failure is a real error.
-    if (unsafe && error.code === 'csrf.invalid' && attempt === 0) {
-      csrf.reset();
-      continue;
+      const error = apiErrorFrom(response.status, data, response.headers.get('Retry-After'));
+      if (unsafe && error.code === 'csrf.invalid' && attempt === 0) {
+        notify(options.observe, 'request_result', 'csrf_rejected', 400);
+        notify(options.observe, 'refresh_observed');
+        csrf.reset();
+        continue;
+      }
+      handleUnauthenticated(error, options.redirectOnUnauthenticated);
+      throw error;
     }
-    handleUnauthenticated(error, options.redirectOnUnauthenticated);
+  } catch (error) {
+    if (options.observe) {
+      const [outcome, status] = publicFailure(error, options.signal?.aborted === true);
+      if (unsafe && inRequest && ['csrf_rejected', 'server_error', 'network', 'aborted'].includes(outcome)) {
+        notify(options.observe, 'request_result', outcome, status);
+      }
+      if (!inRequest && outcome !== 'network' && outcome !== 'aborted') {
+        notify(options.observe, 'request_outcome', 'unavailable');
+      } else {
+        notify(options.observe, 'request_outcome', outcome, status);
+      }
+    }
     throw error;
   }
 }
 
-function csrfToken() {
+/** @param {Observer} [observe] */
+function csrfToken(observe) {
   return csrf.ensureToken(async () => {
-    const response = await send(apiUrl('/csrf'), {
-      method: 'GET',
-      headers: { Accept: 'application/json' },
-      credentials: 'same-origin',
-      cache: 'no-store',
-    });
-    const data = await readJson(response);
-    if (!response.ok) {
-      throw apiErrorFrom(response.status, data, response.headers.get('Retry-After'));
+    notify(observe, 'token_fetch_start');
+    try {
+      const response = await send(apiUrl('/csrf'), {
+        method: 'GET',
+        headers: { Accept: 'application/json' },
+        credentials: 'same-origin',
+        cache: 'no-store',
+      });
+      const data = await readJson(response);
+      if (!response.ok) {
+        throw apiErrorFrom(response.status, data, response.headers.get('Retry-After'));
+      }
+      const token = typeof data === 'object' && data !== null ? Reflect.get(data, 'token') : null;
+      if (typeof token !== 'string' || token === '') {
+        throw new ApiError({ status: response.status, code: SERVER_ERROR });
+      }
+      notify(observe, 'token_fetch_end', 'success', response.status);
+      return token;
+    } catch (error) {
+      if (observe) {
+        const [outcome, status] = publicFailure(error, false);
+        notify(observe, 'token_fetch_end', outcome, status);
+      }
+      throw error;
     }
-    const token = typeof data === 'object' && data !== null ? Reflect.get(data, 'token') : null;
-    if (typeof token !== 'string' || token === '') {
-      throw new ApiError({ status: response.status, code: SERVER_ERROR });
-    }
-    return token;
   });
 }
 

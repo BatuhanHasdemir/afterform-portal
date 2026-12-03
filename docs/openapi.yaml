@@ -3,7 +3,7 @@ openapi: "3.1.0"
 info:
   title: "AFTER/FORM Sanatçı Portalı API"
   version: "0.1.0"
-  description: "docs/ARCHITECTURE.md §7. JSON UTF-8, alan adları camelCase, tarihler ISO-8601 UTC. Hata gövdesi yalnızca `code` (ve gerekirse `fields`, `retryAfterSeconds`) taşır; serbest metin yoktur. Bilinmeyen `/api` yolu 404 `not_found`, sunucu hatası 5xx `server.error` döner. Tüm yanıtlar `Cache-Control: no-store` taşır."
+  description: "docs/ARCHITECTURE.md §7. JSON UTF-8, alan adları camelCase, tarihler ISO-8601 UTC. Hata gövdesi yalnızca `code` (ve gerekirse `fields`, `retryAfterSeconds`) taşır; serbest metin yoktur. Bilinmeyen `/api` yolu 404 `not_found`, sunucu hatası 5xx `server.error` döner. Tüm yanıtlar `no-store` taşır; ses yanıtı `private, no-store`. Sözleşme kararları: docs/phases/phase-01/API_CONTRACT_DECISIONS.md."
 servers:
   - url: "/api"
     description: "Uygulamayla aynı origin."
@@ -14,6 +14,10 @@ tags:
     description: "Sanatçının kendi demoları."
   - name: admin
     description: "Yönetici: tüm demolar ve değerlendirme."
+x-afterform-method-policy:
+  head: "Yalnızca GET olan yollar. Aynı yetki ve durum kodu, gövde yok. Ses HEAD isteğinde Range yok sayılır."
+  options: "API altında 404 not_found. CORS ve ön istek desteği yok."
+  listQuery: "Bilinen bir parametre yinelenirse 400. Tek boş değer yok sayılır. page/pageSize bir ila altı ASCII rakamdır."
 paths:
   "/csrf":
     get:
@@ -73,7 +77,7 @@ paths:
                 type: object
                 maxProperties: 0
         "400":
-          description: "Alan hataları `fields` içinde. Belirteç yok veya eskiyse csrf.invalid."
+          description: "Bozuk JSON veya işlenemeyen gövde; alan hataları varsa fields içinde. Belirteç yok veya eskiyse csrf.invalid."
           content:
             application/json:
               schema:
@@ -83,7 +87,7 @@ paths:
                       code:
                         enum: [validation.failed, csrf.invalid]
         "409":
-          description: "E-posta kullanımda. Backend bunun yerine her zaman 201 de dönebilir (§7 dipnot 1)."
+          description: "Normalize edilmiş e-posta kullanımda."
           content:
             application/json:
               schema:
@@ -114,7 +118,7 @@ paths:
               schema:
                 "$ref": "#/components/schemas/LoginResponse"
         "400":
-          description: "E-posta veya parola boş. Belirteç yok veya eskiyse csrf.invalid."
+          description: "Bozuk JSON veya işlenemeyen gövde; alan hataları varsa fields içinde. Belirteç yok veya eskiyse csrf.invalid."
           content:
             application/json:
               schema:
@@ -157,11 +161,12 @@ paths:
       operationId: logout
       summary: "Çıkış; CSRF belirteci geçersizleşir"
       security: []
+      description: "Gövde gerekmez. JSON gönderilirse ayrıştırılır ve nesne alanları kullanılmaz."
       responses:
         "204":
           description: "Oturum kapandı (yoksa da)."
         "400":
-          description: "CSRF belirteci yok veya eski."
+          description: "Bozuk JSON veya işlenemeyen gövde; alan hataları varsa fields içinde. Belirteç yok veya eskiyse csrf.invalid."
           content:
             application/json:
               schema:
@@ -169,7 +174,7 @@ paths:
                   - "$ref": "#/components/schemas/ErrorBody"
                   - properties:
                       code:
-                        enum: [csrf.invalid]
+                        enum: [validation.failed, csrf.invalid]
       parameters:
         - "$ref": "#/components/parameters/CsrfToken"
   "/auth/forgot-password":
@@ -186,9 +191,9 @@ paths:
               "$ref": "#/components/schemas/ForgotPasswordRequest"
       responses:
         "202":
-          description: "E-posta kayıtlı olsun olmasın aynı yanıt."
+          description: "Geçerli biçimdeki e-posta kayıtlı olsun olmasın aynı boş yanıt."
         "400":
-          description: "CSRF belirteci yok veya eski."
+          description: "Bozuk JSON veya işlenemeyen gövde; alan hataları varsa fields içinde. Belirteç yok veya eskiyse csrf.invalid."
           content:
             application/json:
               schema:
@@ -196,7 +201,7 @@ paths:
                   - "$ref": "#/components/schemas/ErrorBody"
                   - properties:
                       code:
-                        enum: [csrf.invalid]
+                        enum: [validation.failed, csrf.invalid]
         "429":
           description: "IP başına 15 dakikada 5 istek sınırı."
           headers:
@@ -231,7 +236,7 @@ paths:
         "204":
           description: "Parola değişti; kullanıcının açık oturumları kapandı."
         "400":
-          description: "Belirteç geçersiz, kullanılmış veya süresi dolmuş; ya da yeni parola kurala uymuyor. Belirteç yok veya eskiyse csrf.invalid."
+          description: "Bozuk JSON, geçersiz veya süresi dolmuş belirteç ya da geçersiz yeni parola. Belirteç yok veya eskiyse csrf.invalid."
           content:
             application/json:
               schema:
@@ -247,6 +252,7 @@ paths:
       tags: [demos]
       operationId: listDemos
       summary: "Sanatçının kendi demoları"
+      x-afterform-roles: [artist]
       security:
         - session: []
       parameters:
@@ -264,6 +270,7 @@ paths:
           schema:
             type: integer
             minimum: 1
+            maximum: 999999
             default: 1
         - name: pageSize
           in: query
@@ -299,10 +306,21 @@ paths:
                   - properties:
                       code:
                         enum: [auth.unauthenticated]
+        "403":
+          description: "Rol yetersiz."
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - "$ref": "#/components/schemas/ErrorBody"
+                  - properties:
+                      code:
+                        enum: [auth.forbidden]
     post:
       tags: [demos]
       operationId: uploadDemo
       summary: "Demo yükle"
+      x-afterform-roles: [artist]
       description: "Yalnızca MP3, en fazla 100000000 bayt. Biçimi uzantı (`.mp3`) ve dosyanın ilk baytları (ID3v2 etiketi ya da MPEG Layer III çerçeve başlığı) belirler; istemcinin bildirdiği tür belirleyici değildir. Alan hataları biçimden önce denetlenir. SHA-256 özeti dosya okunurken hesaplanır."
       security:
         - session: []
@@ -325,7 +343,7 @@ paths:
               schema:
                 "$ref": "#/components/schemas/Demo"
         "400":
-          description: "Alan hataları `fields` içinde. Belirteç yok veya eskiyse csrf.invalid."
+          description: "Bozuk JSON veya işlenemeyen gövde; alan hataları varsa fields içinde. Belirteç yok veya eskiyse csrf.invalid."
           content:
             application/json:
               schema:
@@ -344,6 +362,16 @@ paths:
                   - properties:
                       code:
                         enum: [auth.unauthenticated]
+        "403":
+          description: "Rol yetersiz."
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - "$ref": "#/components/schemas/ErrorBody"
+                  - properties:
+                      code:
+                        enum: [auth.forbidden]
         "413":
           description: "Dosya sınırdan büyük; okuma sırasında kesilir."
           content:
@@ -371,6 +399,8 @@ paths:
       tags: [demos]
       operationId: getDemo
       summary: "Tek demo (sahibi ya da yönetici)"
+      x-afterform-roles: [artist, admin]
+      x-afterform-ownership: artist-owner-or-admin
       security:
         - session: []
       parameters:
@@ -411,7 +441,9 @@ paths:
       tags: [demos]
       operationId: getDemoAudio
       summary: "Ses dosyası; `Range` desteklenir"
-      description: "Sahibine ve yöneticiye açıktır. `Cache-Control: private, no-store` ve `X-Content-Type-Options: nosniff` taşır."
+      description: "Sahibine ve yöneticiye açık. Birim adı büyük/küçük harf duyarsızdır. Tek bytes aralığı desteklenir. Çoklu/bozuk aralık veya If-Range başlığı tam yanıt verir."
+      x-afterform-roles: [artist, admin]
+      x-afterform-ownership: artist-owner-or-admin
       security:
         - session: []
       parameters:
@@ -428,19 +460,46 @@ paths:
       responses:
         "200":
           description: "Dosyanın tamamı."
+          headers:
+            Accept-Ranges:
+              schema:
+                const: bytes
+            Cache-Control:
+              schema:
+                const: "private, no-store"
+            X-Content-Type-Options:
+              schema:
+                const: nosniff
           content:
             audio/mpeg:
+              schema:
+                type: string
+                format: binary
+            application/octet-stream:
               schema:
                 type: string
                 format: binary
         "206":
           description: "İstenen aralık."
           headers:
+            Accept-Ranges:
+              schema:
+                const: bytes
+            Cache-Control:
+              schema:
+                const: "private, no-store"
+            X-Content-Type-Options:
+              schema:
+                const: nosniff
             Content-Range:
               schema:
                 type: string
           content:
             audio/mpeg:
+              schema:
+                type: string
+                format: binary
+            application/octet-stream:
               schema:
                 type: string
                 format: binary
@@ -465,12 +524,26 @@ paths:
                       code:
                         enum: [demo.not_found]
         "416":
-          description: "Aralık dosyanın dışında."
+          description: "Aralık karşılanamıyor. Gövde yok."
+          headers:
+            Accept-Ranges:
+              schema:
+                const: bytes
+            Cache-Control:
+              schema:
+                const: "private, no-store"
+            X-Content-Type-Options:
+              schema:
+                const: nosniff
+            Content-Range:
+              schema:
+                type: string
   "/admin/demos":
     get:
       tags: [admin]
       operationId: listAllDemos
       summary: "Tüm demolar, sanatçısıyla"
+      x-afterform-roles: [admin]
       security:
         - session: []
       parameters:
@@ -488,6 +561,7 @@ paths:
           schema:
             type: integer
             minimum: 1
+            maximum: 999999
             default: 1
         - name: pageSize
           in: query
@@ -543,6 +617,7 @@ paths:
       tags: [admin]
       operationId: getAnyDemo
       summary: "Tek demo, sanatçısıyla"
+      x-afterform-roles: [admin]
       security:
         - session: []
       parameters:
@@ -593,6 +668,7 @@ paths:
       tags: [admin]
       operationId: changeDemoStatus
       summary: "Değerlendirme durumunu değiştir"
+      x-afterform-roles: [admin]
       description: "`statusNote` gönderilmezse veya boşsa `null` olur; önceki not yeni duruma taşınmaz."
       security:
         - session: []
@@ -617,7 +693,7 @@ paths:
               schema:
                 "$ref": "#/components/schemas/AdminDemo"
         "400":
-          description: "Alan hataları `fields` içinde. Belirteç yok veya eskiyse csrf.invalid."
+          description: "Bozuk JSON veya işlenemeyen gövde; alan hataları varsa fields içinde. Belirteç yok veya eskiyse csrf.invalid."
           content:
             application/json:
               schema:
@@ -721,11 +797,13 @@ components:
           type: string
         email:
           type: string
-          maxLength: 254
         displayName:
           type: string
-          minLength: 2
-          maxLength: 60
+          x-afterform-length:
+            unit: utf16-code-unit
+            min: 2
+            max: 60
+            trim: false
         role:
           "$ref": "#/components/schemas/Role"
     LoginResponse:
@@ -742,8 +820,11 @@ components:
       properties:
         originalName:
           type: string
-          minLength: 1
-          maxLength: 255
+          x-afterform-length:
+            unit: utf16-code-unit
+            min: 1
+            max: 255
+            trim: false
           description: "Yalnızca metin olarak gösterilir."
         sizeBytes:
           type: integer
@@ -763,18 +844,29 @@ components:
           description: "Frontend için opak."
         title:
           type: string
-          minLength: 1
-          maxLength: 120
+          x-afterform-length:
+            unit: utf16-code-unit
+            min: 1
+            max: 120
+            trim: false
         genre:
           "$ref": "#/components/schemas/Genre"
         note:
           type: string
-          maxLength: 1000
+          x-afterform-length:
+            unit: utf16-code-unit
+            min: 0
+            max: 1000
+            trim: false
         status:
           "$ref": "#/components/schemas/Status"
         statusNote:
           type: [string, "null"]
-          maxLength: 500
+          x-afterform-length:
+            unit: utf16-code-unit
+            min: 0
+            max: 500
+            trim: false
         createdAt:
           type: string
           format: date-time
@@ -793,18 +885,29 @@ components:
           description: "Frontend için opak."
         title:
           type: string
-          minLength: 1
-          maxLength: 120
+          x-afterform-length:
+            unit: utf16-code-unit
+            min: 1
+            max: 120
+            trim: false
         genre:
           "$ref": "#/components/schemas/Genre"
         note:
           type: string
-          maxLength: 1000
+          x-afterform-length:
+            unit: utf16-code-unit
+            min: 0
+            max: 1000
+            trim: false
         status:
           "$ref": "#/components/schemas/Status"
         statusNote:
           type: [string, "null"]
-          maxLength: 500
+          x-afterform-length:
+            unit: utf16-code-unit
+            min: 0
+            max: 500
+            trim: false
         createdAt:
           type: string
           format: date-time
@@ -822,8 +925,11 @@ components:
               type: string
             displayName:
               type: string
-              minLength: 2
-              maxLength: 60
+              x-afterform-length:
+                unit: utf16-code-unit
+                min: 2
+                max: 60
+                trim: false
     DemoPage:
       type: object
       additionalProperties: false
@@ -839,6 +945,7 @@ components:
         page:
           type: integer
           minimum: 1
+          maximum: 999999
         pageSize:
           type: integer
           minimum: 1
@@ -858,6 +965,7 @@ components:
         page:
           type: integer
           minimum: 1
+          maximum: 999999
         pageSize:
           type: integer
           minimum: 1
@@ -868,16 +976,26 @@ components:
       properties:
         displayName:
           type: string
-          minLength: 2
-          maxLength: 60
+          x-afterform-length:
+            unit: utf16-code-unit
+            min: 2
+            max: 60
+            trim: true
         email:
           type: string
-          format: email
-          maxLength: 254
+          x-afterform-length:
+            unit: utf16-code-unit
+            min: 1
+            max: 254
+            trim: true
+          description: "Posta adresi: kırpıldıktan sonra boşluk içermeyen yerel kısım, @ ve noktalı alan adı."
         password:
           type: string
-          minLength: 12
-          maxLength: 128
+          x-afterform-length:
+            unit: utf16-code-unit
+            min: 12
+            max: 128
+            trim: false
     LoginRequest:
       type: object
       required: [email, password]
@@ -892,6 +1010,12 @@ components:
       properties:
         email:
           type: string
+          x-afterform-length:
+            unit: utf16-code-unit
+            min: 1
+            max: 254
+            trim: true
+          description: "Posta adresi: kırpıldıktan sonra boşluk içermeyen yerel kısım, @ ve noktalı alan adı."
     ResetPasswordRequest:
       type: object
       required: [email, token, newPassword]
@@ -902,8 +1026,11 @@ components:
           type: string
         newPassword:
           type: string
-          minLength: 12
-          maxLength: 128
+          x-afterform-length:
+            unit: utf16-code-unit
+            min: 12
+            max: 128
+            trim: false
     StatusChange:
       type: object
       required: [status]
@@ -912,20 +1039,31 @@ components:
           "$ref": "#/components/schemas/Status"
         statusNote:
           type: [string, "null"]
-          maxLength: 500
+          x-afterform-length:
+            unit: utf16-code-unit
+            min: 0
+            max: 500
+            trim: true
     DemoUpload:
       type: object
       required: [title, genre, file]
       properties:
         title:
           type: string
-          minLength: 1
-          maxLength: 120
+          x-afterform-length:
+            unit: utf16-code-unit
+            min: 1
+            max: 120
+            trim: true
         genre:
           "$ref": "#/components/schemas/Genre"
         note:
           type: string
-          maxLength: 1000
+          x-afterform-length:
+            unit: utf16-code-unit
+            min: 0
+            max: 1000
+            trim: true
         file:
           type: string
           format: binary

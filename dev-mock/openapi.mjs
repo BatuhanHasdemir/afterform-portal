@@ -9,6 +9,7 @@ import {
   STATUSES,
   UPLOAD_RULES,
 } from '../web/js/core/config.js';
+import { MAX_PAGE } from './routes/common.mjs';
 import { CSRF_HEADER, SESSION_COOKIE } from './security.mjs';
 
 // ARCHITECTURE §7 as OpenAPI 3.1. This module is the source of docs/openapi.yaml, which
@@ -21,7 +22,25 @@ const FIELD_CODES = ['required', 'too_short', 'too_long', 'invalid_format', 'inv
 
 const ref = (name) => ({ $ref: `#/components/schemas/${name}` });
 const json = (schema) => ({ 'application/json': { schema } });
-const text = (limits) => ({ type: 'string', minLength: limits.min, maxLength: limits.max });
+const text = ({ min, max }, { trim = false, type = 'string' } = {}) => ({
+  type,
+  'x-afterform-length': { unit: 'utf16-code-unit', min, max, trim },
+});
+const PASSWORD_LENGTH = text({ min: PASSWORD_RULES.minLength, max: PASSWORD_RULES.maxLength });
+const EMAIL_INPUT = {
+  ...text(FIELD_LIMITS.email, { trim: true }),
+  description: 'Posta adresi: kırpıldıktan sonra boşluk içermeyen yerel kısım, @ ve noktalı alan adı.',
+};
+
+const MEDIA_HEADERS = {
+  'Accept-Ranges': { schema: { const: 'bytes' } },
+  'Cache-Control': { schema: { const: 'private, no-store' } },
+  'X-Content-Type-Options': { schema: { const: 'nosniff' } },
+};
+const CONTENT_RANGE = { schema: { type: 'string' } };
+const BINARY = { schema: { type: 'string', format: 'binary' } };
+const AUDIO = { 'audio/mpeg': BINARY, 'application/octet-stream': BINARY };
+const INVALID_PAYLOAD = 'Bozuk JSON veya işlenemeyen gövde; alan hataları varsa fields içinde.';
 
 /**
  * An error response whose body may carry only the listed codes.
@@ -71,9 +90,9 @@ const demoProperties = {
   id: { type: 'string', description: 'Frontend için opak.' },
   title: text(FIELD_LIMITS.title),
   genre: ref('Genre'),
-  note: { type: 'string', maxLength: FIELD_LIMITS.note.max },
+  note: text(FIELD_LIMITS.note),
   status: ref('Status'),
-  statusNote: { type: ['string', 'null'], maxLength: FIELD_LIMITS.statusNote.max },
+  statusNote: text(FIELD_LIMITS.statusNote, { type: ['string', 'null'] }),
   createdAt: { type: 'string', format: 'date-time' },
   updatedAt: { type: 'string', format: 'date-time' },
   file: ref('DemoFile'),
@@ -87,7 +106,7 @@ const page = (item) => ({
   properties: {
     items: { type: 'array', items: ref(item) },
     total: { type: 'integer', minimum: 0 },
-    page: { type: 'integer', minimum: 1 },
+    page: { type: 'integer', minimum: 1, maximum: MAX_PAGE },
     pageSize: { type: 'integer', minimum: 1, maximum: PAGINATION.maxPageSize },
   },
 });
@@ -95,7 +114,7 @@ const page = (item) => ({
 const LIST_PARAMETERS = [
   { name: 'status', in: 'query', schema: ref('Status') },
   { name: 'sort', in: 'query', schema: ref('SortOrder'), description: 'Varsayılan `newest`.' },
-  { name: 'page', in: 'query', schema: { type: 'integer', minimum: 1, default: 1 } },
+  { name: 'page', in: 'query', schema: { type: 'integer', minimum: 1, maximum: MAX_PAGE, default: 1 } },
   {
     name: 'pageSize',
     in: 'query',
@@ -110,7 +129,7 @@ export const OPENAPI = {
     title: 'AFTER/FORM Sanatçı Portalı API',
     version: '0.1.0',
     description:
-      'docs/ARCHITECTURE.md §7. JSON UTF-8, alan adları camelCase, tarihler ISO-8601 UTC. Hata gövdesi yalnızca `code` (ve gerekirse `fields`, `retryAfterSeconds`) taşır; serbest metin yoktur. Bilinmeyen `/api` yolu 404 `not_found`, sunucu hatası 5xx `server.error` döner. Tüm yanıtlar `Cache-Control: no-store` taşır.',
+      'docs/ARCHITECTURE.md §7. JSON UTF-8, alan adları camelCase, tarihler ISO-8601 UTC. Hata gövdesi yalnızca `code` (ve gerekirse `fields`, `retryAfterSeconds`) taşır; serbest metin yoktur. Bilinmeyen `/api` yolu 404 `not_found`, sunucu hatası 5xx `server.error` döner. Tüm yanıtlar `no-store` taşır; ses yanıtı `private, no-store`. Sözleşme kararları: docs/phases/phase-01/API_CONTRACT_DECISIONS.md.',
   },
   servers: [{ url: '/api', description: 'Uygulamayla aynı origin.' }],
   tags: [
@@ -118,6 +137,11 @@ export const OPENAPI = {
     { name: 'demos', description: 'Sanatçının kendi demoları.' },
     { name: 'admin', description: 'Yönetici: tüm demolar ve değerlendirme.' },
   ],
+  'x-afterform-method-policy': {
+    head: 'Yalnızca GET olan yollar. Aynı yetki ve durum kodu, gövde yok. Ses HEAD isteğinde Range yok sayılır.',
+    options: 'API altında 404 not_found. CORS ve ön istek desteği yok.',
+    listQuery: 'Bilinen bir parametre yinelenirse 400. Tek boş değer yok sayılır. page/pageSize bir ila altı ASCII rakamdır.',
+  },
   paths: {
     '/csrf': {
       get: {
@@ -146,8 +170,8 @@ export const OPENAPI = {
         requestBody: { required: true, content: json(ref('RegisterRequest')) },
         responses: {
           201: { description: 'Hesap açıldı; otomatik giriş yapılmaz.', content: json({ type: 'object', maxProperties: 0 }) },
-          400: error('Alan hataları `fields` içinde.', ['validation.failed']),
-          409: error('E-posta kullanımda. Backend bunun yerine her zaman 201 de dönebilir (§7 dipnot 1).', ['auth.email_taken']),
+          400: error(INVALID_PAYLOAD, ['validation.failed']),
+          409: error('Normalize edilmiş e-posta kullanımda.', ['auth.email_taken']),
         },
       }),
     },
@@ -160,7 +184,7 @@ export const OPENAPI = {
         requestBody: { required: true, content: json(ref('LoginRequest')) },
         responses: {
           200: { description: 'Giriş yapıldı.', content: json(ref('LoginResponse')) },
-          400: error('E-posta veya parola boş.', ['validation.failed']),
+          400: error(INVALID_PAYLOAD, ['validation.failed']),
           401: error('E-posta veya parola hatalı; hangisi olduğu söylenmez.', ['auth.invalid_credentials']),
           429: error(
             'Aynı e-posta için 5. başarısız denemeden sonra 15 dakika bekleme (e-posta kayıtlı olmasa da) ya da IP başına dakikada 10 istek sınırı.',
@@ -176,7 +200,11 @@ export const OPENAPI = {
         operationId: 'logout',
         summary: 'Çıkış; CSRF belirteci geçersizleşir',
         security: [],
-        responses: { 204: { description: 'Oturum kapandı (yoksa da).' } },
+        description: 'Gövde gerekmez. JSON gönderilirse ayrıştırılır ve nesne alanları kullanılmaz.',
+        responses: {
+          204: { description: 'Oturum kapandı (yoksa da).' },
+          400: error(INVALID_PAYLOAD, ['validation.failed']),
+        },
       }),
     },
     '/auth/forgot-password': {
@@ -187,7 +215,8 @@ export const OPENAPI = {
         security: [],
         requestBody: { required: true, content: json(ref('ForgotPasswordRequest')) },
         responses: {
-          202: { description: 'E-posta kayıtlı olsun olmasın aynı yanıt.' },
+          202: { description: 'Geçerli biçimdeki e-posta kayıtlı olsun olmasın aynı boş yanıt.' },
+          400: error(INVALID_PAYLOAD, ['validation.failed']),
           429: error('IP başına 15 dakikada 5 istek sınırı.', ['rate.limited'], { retryAfter: true }),
         },
       }),
@@ -201,7 +230,7 @@ export const OPENAPI = {
         requestBody: { required: true, content: json(ref('ResetPasswordRequest')) },
         responses: {
           204: { description: 'Parola değişti; kullanıcının açık oturumları kapandı.' },
-          400: error('Belirteç geçersiz, kullanılmış veya süresi dolmuş; ya da yeni parola kurala uymuyor.', [
+          400: error('Bozuk JSON, geçersiz veya süresi dolmuş belirteç ya da geçersiz yeni parola.', [
             'auth.reset_token_invalid',
             'validation.failed',
           ]),
@@ -213,18 +242,21 @@ export const OPENAPI = {
         tags: ['demos'],
         operationId: 'listDemos',
         summary: 'Sanatçının kendi demoları',
+        'x-afterform-roles': ['artist'],
         security: SIGNED_IN,
         parameters: LIST_PARAMETERS,
         responses: {
           200: { description: 'Bir sayfa demo.', content: json(ref('DemoPage')) },
           400: error('Geçersiz süzgeç, sıralama veya sayfa değeri.', ['validation.failed']),
           401: UNAUTHENTICATED,
+          403: FORBIDDEN,
         },
       },
       post: unsafe({
         tags: ['demos'],
         operationId: 'uploadDemo',
         summary: 'Demo yükle',
+        'x-afterform-roles': ['artist'],
         description: `Yalnızca MP3, en fazla ${UPLOAD_RULES.maxBytes} bayt. Biçimi uzantı (\`.mp3\`) ve dosyanın ilk baytları (ID3v2 etiketi ya da MPEG Layer III çerçeve başlığı) belirler; istemcinin bildirdiği tür belirleyici değildir. Alan hataları biçimden önce denetlenir. SHA-256 özeti dosya okunurken hesaplanır.`,
         security: SIGNED_IN,
         requestBody: { required: true, content: { 'multipart/form-data': { schema: ref('DemoUpload') } } },
@@ -234,8 +266,9 @@ export const OPENAPI = {
             headers: { Location: { description: '`/api/demos/{id}`', schema: { type: 'string' } } },
             content: json(ref('Demo')),
           },
-          400: error('Alan hataları `fields` içinde.', ['validation.failed']),
+          400: error(INVALID_PAYLOAD, ['validation.failed']),
           401: UNAUTHENTICATED,
+          403: FORBIDDEN,
           413: error('Dosya sınırdan büyük; okuma sırasında kesilir.', ['upload.too_large']),
           415: error('Dosya MP3 değil.', ['upload.unsupported_type']),
         },
@@ -246,6 +279,8 @@ export const OPENAPI = {
         tags: ['demos'],
         operationId: 'getDemo',
         summary: 'Tek demo (sahibi ya da yönetici)',
+        'x-afterform-roles': ['artist', 'admin'],
+        'x-afterform-ownership': 'artist-owner-or-admin',
         security: SIGNED_IN,
         parameters: [ID],
         responses: { 200: { description: 'Demo.', content: json(ref('Demo')) }, 401: UNAUTHENTICATED, 404: DEMO_NOT_FOUND },
@@ -256,19 +291,21 @@ export const OPENAPI = {
         tags: ['demos'],
         operationId: 'getDemoAudio',
         summary: 'Ses dosyası; `Range` desteklenir',
-        description: 'Sahibine ve yöneticiye açıktır. `Cache-Control: private, no-store` ve `X-Content-Type-Options: nosniff` taşır.',
+        description: 'Sahibine ve yöneticiye açık. Birim adı büyük/küçük harf duyarsızdır. Tek bytes aralığı desteklenir. Çoklu/bozuk aralık veya If-Range başlığı tam yanıt verir.',
+        'x-afterform-roles': ['artist', 'admin'],
+        'x-afterform-ownership': 'artist-owner-or-admin',
         security: SIGNED_IN,
         parameters: [ID, { name: 'Range', in: 'header', schema: { type: 'string' }, example: 'bytes=0-1023' }],
         responses: {
-          200: { description: 'Dosyanın tamamı.', content: { 'audio/mpeg': { schema: { type: 'string', format: 'binary' } } } },
+          200: { description: 'Dosyanın tamamı.', headers: MEDIA_HEADERS, content: AUDIO },
           206: {
             description: 'İstenen aralık.',
-            headers: { 'Content-Range': { schema: { type: 'string' } } },
-            content: { 'audio/mpeg': { schema: { type: 'string', format: 'binary' } } },
+            headers: { ...MEDIA_HEADERS, 'Content-Range': CONTENT_RANGE },
+            content: AUDIO,
           },
           401: UNAUTHENTICATED,
           404: DEMO_NOT_FOUND,
-          416: { description: 'Aralık dosyanın dışında.' },
+          416: { description: 'Aralık karşılanamıyor. Gövde yok.', headers: { ...MEDIA_HEADERS, 'Content-Range': CONTENT_RANGE } },
         },
       },
     },
@@ -277,6 +314,7 @@ export const OPENAPI = {
         tags: ['admin'],
         operationId: 'listAllDemos',
         summary: 'Tüm demolar, sanatçısıyla',
+        'x-afterform-roles': ['admin'],
         security: SIGNED_IN,
         parameters: [...LIST_PARAMETERS, { name: 'q', in: 'query', schema: { type: 'string' }, description: 'Parça veya sanatçı adında; büyük/küçük harf ve aksan duyarsız.' }],
         responses: {
@@ -292,6 +330,7 @@ export const OPENAPI = {
         tags: ['admin'],
         operationId: 'getAnyDemo',
         summary: 'Tek demo, sanatçısıyla',
+        'x-afterform-roles': ['admin'],
         security: SIGNED_IN,
         parameters: [ID],
         responses: {
@@ -307,13 +346,14 @@ export const OPENAPI = {
         tags: ['admin'],
         operationId: 'changeDemoStatus',
         summary: 'Değerlendirme durumunu değiştir',
+        'x-afterform-roles': ['admin'],
         description: '`statusNote` gönderilmezse veya boşsa `null` olur; önceki not yeni duruma taşınmaz.',
         security: SIGNED_IN,
         parameters: [ID],
         requestBody: { required: true, content: json(ref('StatusChange')) },
         responses: {
           200: { description: 'Güncel kayıt.', content: json(ref('AdminDemo')) },
-          400: error('Alan hataları `fields` içinde.', ['validation.failed']),
+          400: error(INVALID_PAYLOAD, ['validation.failed']),
           401: UNAUTHENTICATED,
           403: FORBIDDEN,
           404: DEMO_NOT_FOUND,
@@ -370,7 +410,7 @@ export const OPENAPI = {
         required: ['id', 'email', 'displayName', 'role'],
         properties: {
           id: { type: 'string' },
-          email: { type: 'string', maxLength: FIELD_LIMITS.email.max },
+          email: { type: 'string' },
           displayName: text(FIELD_LIMITS.displayName),
           role: ref('Role'),
         },
@@ -386,7 +426,7 @@ export const OPENAPI = {
         additionalProperties: false,
         required: ['originalName', 'sizeBytes', 'contentType', 'sha256'],
         properties: {
-          originalName: { type: 'string', minLength: 1, maxLength: 255, description: 'Yalnızca metin olarak gösterilir.' },
+          originalName: { ...text({ min: 1, max: 255 }), description: 'Yalnızca metin olarak gösterilir.' },
           sizeBytes: { type: 'integer', minimum: 1 },
           contentType: { type: 'string' },
           sha256: { type: 'string', pattern: '^[0-9a-f]{64}$' },
@@ -418,9 +458,9 @@ export const OPENAPI = {
         type: 'object',
         required: ['displayName', 'email', 'password'],
         properties: {
-          displayName: text(FIELD_LIMITS.displayName),
-          email: { type: 'string', format: 'email', maxLength: FIELD_LIMITS.email.max },
-          password: { type: 'string', minLength: PASSWORD_RULES.minLength, maxLength: PASSWORD_RULES.maxLength },
+          displayName: text(FIELD_LIMITS.displayName, { trim: true }),
+          email: EMAIL_INPUT,
+          password: PASSWORD_LENGTH,
         },
       },
       LoginRequest: {
@@ -431,7 +471,7 @@ export const OPENAPI = {
       ForgotPasswordRequest: {
         type: 'object',
         required: ['email'],
-        properties: { email: { type: 'string' } },
+        properties: { email: EMAIL_INPUT },
       },
       ResetPasswordRequest: {
         type: 'object',
@@ -439,7 +479,7 @@ export const OPENAPI = {
         properties: {
           email: { type: 'string' },
           token: { type: 'string' },
-          newPassword: { type: 'string', minLength: PASSWORD_RULES.minLength, maxLength: PASSWORD_RULES.maxLength },
+          newPassword: PASSWORD_LENGTH,
         },
       },
       StatusChange: {
@@ -447,16 +487,16 @@ export const OPENAPI = {
         required: ['status'],
         properties: {
           status: ref('Status'),
-          statusNote: { type: ['string', 'null'], maxLength: FIELD_LIMITS.statusNote.max },
+          statusNote: text(FIELD_LIMITS.statusNote, { trim: true, type: ['string', 'null'] }),
         },
       },
       DemoUpload: {
         type: 'object',
         required: ['title', 'genre', 'file'],
         properties: {
-          title: text(FIELD_LIMITS.title),
+          title: text(FIELD_LIMITS.title, { trim: true }),
           genre: ref('Genre'),
-          note: { type: 'string', maxLength: FIELD_LIMITS.note.max },
+          note: text(FIELD_LIMITS.note, { trim: true }),
           file: { type: 'string', format: 'binary', description: 'MP3' },
         },
       },

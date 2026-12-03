@@ -1,0 +1,7 @@
+# Phase 4 readiness handoff
+
+After independent Phase 3 review and coordinator approval, the next phase can use the real authentication, role, session and CSRF boundaries. Preserve the frontend's existing contract and the runtime distinction between browser observations, approved redacted server events and synthetic education. Any Inspector event interface requires its own review before being enabled.
+
+The login and recovery paths intentionally expose no internal credential branch to the browser. Keep submitted passwords, stored-record contents, real salts and derived keys, session and recovery credentials, CSRF values, HMAC keys, account existence and sensitive request timings out of Inspector events. Any future approved projection should derive from explicitly allowed fields and remain scoped to the authoritative application session.
+
+The Phase 2 title-key prefix and ASCII UUID DDL are preserved in the original migration. Continue checking physical catalog details when changes affect indexes. Demo creation, MP3 streaming, admin business operations and demo-related contract cases remain Phase 5. Production TLS deployment, encrypted key-ring operations, and authorized external recovery delivery require their own operational evidence before external deployment. [Inspector design](../phase-01/SECURITY_INSPECTOR_DESIGN.md) · [Session and CSRF security](SESSION_AND_CSRF_SECURITY.md)

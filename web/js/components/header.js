@@ -113,7 +113,7 @@ export function renderHeader(user) {
       ),
     ),
     account(user),
-    h('div', { class: 'site-menu__prefs' }, themeSwitch(), languageSwitch()),
+    h('div', { class: 'site-menu__prefs' }, themeSwitch(toggle), languageSwitch()),
   );
 
   replaceContent(
@@ -232,7 +232,8 @@ async function signOut(button) {
 }
 
 // The pressed button is the theme in use, so on a first visit it shows what the system chose.
-function themeSwitch() {
+/** @param {HTMLButtonElement} menuToggle */
+function themeSwitch(menuToggle) {
   const buttons = THEMES.map((theme) =>
     h(
       'button',
@@ -242,7 +243,11 @@ function themeSwitch() {
         dataset: { theme },
         'aria-pressed': String(theme === getTheme()),
         i18nAttr: { 'aria-label': `nav.themes.${theme}`, title: `nav.themes.${theme}` },
-        on: { click: () => setTheme(theme) },
+        on: { click: () => {
+          const mobileMenuOpen = menuToggle.getAttribute('aria-expanded') === 'true' && menuToggle.getClientRects().length > 0;
+          // Apply both Menu colors in the same frame while the mobile menu is open.
+          setTheme(theme, { animate: !mobileMenuOpen });
+        } },
       },
       icon(`theme-${theme}`),
     ),

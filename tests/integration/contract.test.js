@@ -48,7 +48,12 @@ async function call(client, method, template, { params = {}, query = '', json, b
   assert.ok(response, `${label} is not in the document`);
   seen.add(`${method} ${template} ${res.status}`);
 
-  for (const name of Object.keys(response.headers ?? {})) assert.ok(res.headers.has(name), `${label}: ${name} header`);
+  for (const [name, { schema }] of Object.entries(response.headers ?? {})) {
+    const raw = res.headers.get(name);
+    assert.notEqual(raw, null, `${label}: ${name} header`);
+    const value = schema.type === 'integer' && /^[0-9]+$/.test(raw) ? Number(raw) : raw;
+    assert.deepEqual(validate(schema, value, OPENAPI), [], `${label}: ${name} header value`);
+  }
   if (!response.content) {
     assert.equal((await res.clone().arrayBuffer()).byteLength, 0, `${label}: no body`);
     return res;
@@ -141,6 +146,9 @@ test('session, registration and password answers', async () => {
   await call(guest, 'POST', '/auth/logout');
   guest.token = null;
 
+  for (const path of ['/auth/logout', '/auth/forgot-password', '/auth/reset-password']) {
+    await call(guest, 'POST', path, { body: '{', headers: { 'Content-Type': 'application/json' } });
+  }
   for (let request = 1; request <= 6; request += 1) {
     await send(guest, 'POST', '/auth/forgot-password', { email: ARTIST.email });
   }
@@ -191,6 +199,8 @@ test('admin answers', async () => {
 
   const admin = mock.client();
   await admin.loginAs(ADMIN);
+  await call(admin, 'GET', '/demos');
+  await call(admin, 'POST', '/demos');
   await call(admin, 'GET', '/admin/demos', { query: '?q=mira&status=rejected&sort=updated' });
   await call(admin, 'GET', '/admin/demos', { query: '?page=0' });
   await call(admin, 'GET', '/admin/demos/{id}', { params });

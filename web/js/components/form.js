@@ -33,6 +33,7 @@ import { onLangChange, t } from '../core/i18n.js';
  *   again, so the button is released
  * @property {(error: ApiError, form: FormController) => boolean} [onError] true when handled
  * @property {() => void} [onCancel] the submit was aborted by the user; no error is shown
+ * @property {() => void} [onValidationFailure] notification without form values or field details
  */
 
 /** @typedef {'empty' | 'short' | 'fair' | 'strong'} StrengthLevel */
@@ -238,6 +239,7 @@ export function enhanceForm(form, options) {
     render();
     if (fieldErrors.size > 0) {
       focusFirstError();
+      options.onValidationFailure?.();
       return;
     }
 
