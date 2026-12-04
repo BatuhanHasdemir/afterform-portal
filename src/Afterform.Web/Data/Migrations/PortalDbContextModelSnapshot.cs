@@ -158,6 +158,8 @@ namespace Afterform.Web.Data.Migrations
 
                     b.HasIndex("OwnerId", "CreatedAt", "Id");
 
+                    b.HasIndex("Status", "CreatedAt", "Id");
+
                     b.HasIndex("Status", "UpdatedAt", "Id");
 
                     b.HasIndex("OwnerId", "Status", "CreatedAt", "Id");

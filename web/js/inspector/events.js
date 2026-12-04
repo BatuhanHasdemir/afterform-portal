@@ -1,17 +1,21 @@
 // @ts-check
-/** @typedef {'registration'|'login'|'password_reset'|'csrf'} Operation */
-/** @typedef {'registration'|'login'|'recovery_request'|'recovery_apply'|'csrf'} Lesson */
+/** @typedef {'registration'|'login'|'password_reset'|'csrf'|'upload'|'file_verification'} Operation */
+/** @typedef {'registration'|'login'|'recovery_request'|'recovery_apply'|'csrf'|'upload'|'file_verification'} Lesson */
 /** @typedef {'started'|'observed'|'completed'|'rejected'|'cancelled'|'unavailable'} State */
 /** @typedef {'success'|'validation'|'duplicate'|'rejected'|'throttled'|'unauthenticated'|'csrf_rejected'|'server_error'|'network'|'aborted'|'unavailable'} Outcome */
 /** @typedef {'request_start'|'request_end'|'session_observed'|'recovery_request_start'|'recovery_request_end'|'recovery_apply_start'|'recovery_apply_end'|'token_fetch_start'|'token_fetch_end'|'request_result'|'refresh_observed'} BrowserStage */
 /** @typedef {'example-pbkdf2-c2-v1'|'example-hmac-rfc4231-v1'|'example-sha256-abc-v1'} Profile */
-/** @typedef {'pbkdf2_salt'|'pbkdf2_u1'|'pbkdf2_chain'|'identity_record'|'login_verify'|'session_issue'|'proof_digest'|'proof_policy'|'reset_commit'|'csrf_protocol'|'hmac_inner'|'hmac_outer'|'sha256_rounds'|'csrf_binding'} Example */
+/** @typedef {'pbkdf2_salt'|'pbkdf2_u1'|'pbkdf2_chain'|'identity_record'|'login_verify'|'session_issue'|'proof_digest'|'proof_policy'|'reset_commit'|'csrf_protocol'|'hmac_inner'|'hmac_outer'|'sha256_rounds'|'csrf_binding'|'avalanche'|'upload_blocks'} Example */
 /** @typedef {{schemaVersion:1, operationId:string, sequence:number, operation:Operation}} Common */
 /** @typedef {Readonly<Common & {source:'browser', stage:BrowserStage, state:State, metrics?:Readonly<{outcome:Outcome,httpStatus?:number}>}>} BrowserEvent */
 /** @typedef {Readonly<Common & {source:'example', stage:'explanation', state:'observed', explanationKey:Example, algorithmProfile?:Profile}>} ExampleEvent */
-/** @typedef {BrowserEvent | ExampleEvent} InspectorEvent */
+/** @typedef {Readonly<{outcome?:'match'|'mismatch'|'unavailable',httpStatus?:number,sentBytes?:number,totalBytes?:number,fileBytes?:number}>} MediaMetrics */
+/** @typedef {Readonly<Common & {operation:'upload'|'file_verification',source:'browser'|'server',stage:string,state:State,metrics?:MediaMetrics}>} MediaEvent */
+/** @typedef {BrowserEvent | ExampleEvent | MediaEvent} InspectorEvent */
 
 export const LESSONS = Object.freeze(/** @type {const} */ ({
+  upload: ['upload_blocks', 'sha256_rounds'],
+  file_verification: ['avalanche', 'sha256_rounds'],
   registration: ['pbkdf2_salt', 'pbkdf2_u1', 'pbkdf2_chain', 'identity_record'],
   login: ['pbkdf2_salt', 'pbkdf2_u1', 'pbkdf2_chain', 'login_verify', 'session_issue'],
   recovery_request: ['proof_digest', 'proof_policy'],
@@ -22,6 +26,7 @@ Object.values(LESSONS).forEach(Object.freeze);
 
 /** @type {Readonly<Record<Lesson, Operation>>} */
 export const OPERATIONS = Object.freeze({
+  upload: 'upload', file_verification: 'file_verification',
   registration: 'registration', login: 'login', recovery_request: 'password_reset',
   recovery_apply: 'password_reset', csrf: 'csrf',
 });
@@ -90,6 +95,14 @@ function validateRecord(input) {
         && /** @type {readonly string[]} */ (keys).includes(explanationKey))) return { kind: 'invalid' };
     return { kind: 'valid', event: Object.freeze(/** @type {ExampleEvent} */ (/** @type {unknown} */ (item))) };
   }
+  if (operation === 'upload' || operation === 'file_verification') {
+    if (typeof stage !== 'string' || typeof state !== 'string') return { kind: 'invalid' };
+    const metrics = plainData(item.metrics);
+    if (!exactly(item, metrics ? [...common, 'metrics'] : common)
+        || !validMedia(operation, source, stage, state, metrics)) return { kind: 'invalid' };
+    if (metrics) item.metrics = Object.freeze(metrics);
+    return { kind: 'valid', event: Object.freeze(/** @type {MediaEvent} */ (/** @type {unknown} */ (item))) };
+  }
   if (source !== 'browser' || typeof stage !== 'string' || !Object.hasOwn(STAGES, stage)
     || !STAGES[/** @type {BrowserStage} */ (stage)]?.includes(/** @type {Operation} */ (operation))) return { kind: 'invalid' };
   if (stage.endsWith('_start') || stage === 'refresh_observed' || stage === 'session_observed') {
@@ -114,6 +127,39 @@ function validateRecord(input) {
     item.metrics = Object.freeze(metrics);
   }
   return { kind: 'valid', event: Object.freeze(/** @type {BrowserEvent} */ (/** @type {unknown} */ (item))) };
+}
+
+/**
+ * @param {'upload'|'file_verification'} operation @param {unknown} source
+ * @param {string} stage @param {string} state @param {Record<string, unknown> | null} metrics
+ */
+function validMedia(operation, source, stage, state, metrics) {
+  const bounded = (/** @type {unknown} */ value, /** @type {number} */ max) =>
+    typeof value === 'number' && Number.isInteger(value) && value >= 0 && value <= max;
+  if (source === 'server') {
+    if (operation !== 'upload') return false;
+    if (stage === 'stream_started') return state === 'started' && !metrics;
+    if (stage === 'stream_completed') return state === 'completed' && !!metrics
+      && exactly(metrics, ['fileBytes']) && bounded(metrics.fileBytes, 100_000_000) && Number(metrics.fileBytes) > 0;
+    return ['sha256_finalized', 'metadata_committed'].includes(stage) && state === 'completed' && !metrics;
+  }
+  if (source !== 'browser') return false;
+  if (stage === 'digest_compared') return state === 'observed' && !!metrics && exactly(metrics, ['outcome'])
+    && typeof metrics.outcome === 'string' && ['match', 'mismatch', 'unavailable'].includes(metrics.outcome);
+  if (operation === 'file_verification') return !metrics && (
+    ['file_read_start', 'sha256_start'].includes(stage) && state === 'started'
+    || ['file_read_end', 'sha256_end'].includes(stage) && state === 'completed');
+  if (stage === 'request_start') return state === 'started' && !metrics;
+  if (stage === 'transfer_progress') return state === 'observed' && !!metrics
+    && exactly(metrics, ['sentBytes', 'totalBytes']) && bounded(metrics.sentBytes, 101_000_000)
+    && bounded(metrics.totalBytes, 101_000_000) && Number(metrics.sentBytes) <= Number(metrics.totalBytes);
+  if (stage !== 'request_end') return false;
+  if (!metrics) return ['cancelled', 'unavailable'].includes(state);
+  if (!exactly(metrics, ['httpStatus']) || typeof metrics.httpStatus !== 'number' || !Number.isInteger(metrics.httpStatus)) return false;
+  const status = metrics.httpStatus;
+  return state === 'completed' && status === 201
+    || state === 'rejected' && [400, 401, 403, 413, 415, 429].includes(status)
+    || state === 'unavailable' && status >= 500 && status <= 599;
 }
 
 /** @param {Lesson} lesson @param {string} operationId @returns {readonly ExampleEvent[]} */

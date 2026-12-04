@@ -1,4 +1,5 @@
 // @ts-check
+import { sha256 } from '../lab/sha256.js';
 import { h } from '../core/dom.js';
 import { binary8, bytesToHex, hex32, hexToBytes, utf8Bytes } from '../lab/hex.js';
 import { cardText, cardTitle, label, technical } from './copy.js';
@@ -178,6 +179,14 @@ export function exampleDetail(key, lesson, data, detailed) {
     } else {
       fold.append(h('p', { text: label('partial') }));
     }
+  }
+  if (key === 'avalanche') {
+    const original = sha256(utf8Bytes('abc'));
+    const modified = sha256(utf8Bytes('abb'));
+    const delta = original.map((byte, index) => byte ^ modified[index]);
+    const distance = delta.reduce((sum, byte) => sum + byte.toString(2).replaceAll('0', '').length, 0);
+    fold.append(valuesTable([['SHA-256(abc)', bytesToHex(original)], ['SHA-256(abb)', bytesToHex(modified)],
+      ['XOR', bytesToHex(delta)], ['Hamming', distance + ' / 256']]));
   }
   body.append(fold);
   return body;

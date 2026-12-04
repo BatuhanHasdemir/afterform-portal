@@ -18,7 +18,11 @@ internal sealed class FoundationHttp(RequestDelegate next, ILogger<FoundationHtt
             headers["Referrer-Policy"] = "no-referrer";
             headers["X-Content-Type-Options"] = "nosniff";
             if (IsApi(context) || context.Request.Path.StartsWithSegments("/health"))
-                headers.CacheControl = "no-store";
+            {
+                // Audio explicitly opts into the private variant. Auth cookie handlers can set different defaults.
+                headers.CacheControl = headers.CacheControl.ToString() == "private, no-store"
+                    ? "private, no-store" : "no-store";
+            }
             return Task.CompletedTask;
         });
 

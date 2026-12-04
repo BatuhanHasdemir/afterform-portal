@@ -1,6 +1,6 @@
 // @ts-check
 import { groupHex } from '../components/digest.js';
-import { fingerprint } from '../components/fingerprint.js';
+import { fingerprint } from '../components/digest-art.js';
 import { glassOver } from '../components/header.js';
 import { whenInView } from '../components/in-view.js';
 import { signal } from '../components/signal.js';

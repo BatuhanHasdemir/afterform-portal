@@ -1,7 +1,7 @@
 // @ts-check
 import { digestView } from '../components/digest.js';
 import { displayFileName } from '../components/file-drop.js';
-import { fingerprint } from '../components/fingerprint.js';
+import { fingerprint } from '../components/digest-art.js';
 import { enhanceForm } from '../components/form.js';
 import { glassOver } from '../components/header.js';
 import { pageInfo, pager } from '../components/pager.js';

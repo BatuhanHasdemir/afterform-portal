@@ -1,7 +1,7 @@
 // @ts-check
 import { digestView } from '../components/digest.js';
 import { displayFileName } from '../components/file-drop.js';
-import { fingerprint } from '../components/fingerprint.js';
+import { fingerprint } from '../components/digest-art.js';
 import { infoCard } from '../components/info-card.js';
 import { statusBadge } from '../components/status-badge.js';
 import { openStatusDialog, statusButton } from '../components/status-control.js';

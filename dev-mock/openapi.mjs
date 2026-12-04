@@ -263,7 +263,10 @@ export const OPENAPI = {
         responses: {
           201: {
             description: 'Kayıt oluştu.',
-            headers: { Location: { description: '`/api/demos/{id}`', schema: { type: 'string' } } },
+            headers: {
+              'X-AF-Operation-Id': { 'x-afterform-optional': true, description: 'Optional .NET upload projection locator.',
+                schema: { type: 'string', pattern: '^[A-Za-z0-9_-]{21}[AQgw]$' } },
+              Location: { description: '`/api/demos/{id}`', schema: { type: 'string' } } },
             content: json(ref('Demo')),
           },
           400: error(INVALID_PAYLOAD, ['validation.failed']),
@@ -306,6 +309,38 @@ export const OPENAPI = {
           401: UNAUTHENTICATED,
           404: DEMO_NOT_FOUND,
           416: { description: 'Aralık karşılanamıyor. Gövde yok.', headers: { ...MEDIA_HEADERS, 'Content-Range': CONTENT_RANGE } },
+        },
+      },
+    },
+    '/inspector/traces/{id}': {
+      get: {
+        operationId: 'getUploadTrace',
+        'x-afterform-runtime': 'aspnetcore',
+        tags: ['inspector'], security: SIGNED_IN,
+        summary: 'Read an upload projection from its issuing artist session',
+        parameters: [{ in: 'path', name: 'id', required: true, schema: { type: 'string' } }],
+        responses: {
+          200: { description: 'Private, no-store. Ordered server events.', content: json({
+            type: 'object', additionalProperties: false, required: ['schemaVersion', 'events'],
+            properties: {
+              schemaVersion: { const: 1 },
+              events: { type: 'array', minItems: 4, maxItems: 4, items: {
+                type: 'object', additionalProperties: false,
+                required: ['schemaVersion', 'operation', 'operationId', 'source', 'sequence', 'state', 'stage'],
+                properties: {
+                  schemaVersion: { const: 1 }, operation: { const: 'upload' }, source: { const: 'server' },
+                  operationId: { type: 'string', pattern: '^[A-Za-z0-9_-]{21}[AQgw]$' },
+                  sequence: { type: 'integer', minimum: 0, maximum: 3 },
+                  stage: { enum: ['stream_started', 'stream_completed', 'sha256_finalized', 'metadata_committed'] },
+                  state: { enum: ['started', 'completed'] },
+                  metrics: { type: 'object', additionalProperties: false, required: ['fileBytes'],
+                    properties: { fileBytes: { type: 'integer', minimum: 1, maximum: 100000000 } } },
+                },
+              } },
+            },
+          }) },
+          401: UNAUTHENTICATED,
+          404: error('Trace unavailable.', ['not_found']),
         },
       },
     },

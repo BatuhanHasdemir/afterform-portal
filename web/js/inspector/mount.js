@@ -19,6 +19,7 @@ export function attachInspector(host, lesson) {
   };
   return {
     begin,
+    beginMedia() { try { return panel?.beginMedia(); } catch { return undefined; } },
     validation() {
       notify(begin(), 'request_outcome', 'validation');
     },

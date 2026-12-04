@@ -1,6 +1,6 @@
 // @ts-check
 import { groupHex } from '../components/digest.js';
-import { fingerprint } from '../components/fingerprint.js';
+import { fingerprint } from '../components/digest-art.js';
 import { LAB_TRACE_MAX_BYTES } from '../core/config.js';
 import { h, qs, replaceContent } from '../core/dom.js';
 import { formatPercent } from '../core/format.js';

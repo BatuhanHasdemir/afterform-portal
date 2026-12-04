@@ -94,7 +94,7 @@ internal sealed class AuthInput(JsonElement value)
         return text;
     }
 
-    private JsonElement Property(string name) =>
+    internal JsonElement Property(string name) =>
         value.ValueKind == JsonValueKind.Object && value.TryGetProperty(name, out var field) ? field : default;
 
     private static void ValidateDecodedStrings(JsonElement item)

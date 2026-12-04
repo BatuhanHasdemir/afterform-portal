@@ -1,5 +1,5 @@
 // @ts-check
-import { fingerprint } from '../components/fingerprint.js';
+import { fingerprint } from '../components/digest-art.js';
 import { whenInView } from '../components/in-view.js';
 import { iterationBars } from '../components/iteration-bars.js';
 import { h, icon, qs } from '../core/dom.js';

@@ -1,5 +1,5 @@
 // @ts-check
-import { fingerprint } from '../components/fingerprint.js';
+import { fingerprint } from '../components/digest-art.js';
 import { glassOver } from '../components/header.js';
 import { pageInfo, pager } from '../components/pager.js';
 import { statusBadge } from '../components/status-badge.js';

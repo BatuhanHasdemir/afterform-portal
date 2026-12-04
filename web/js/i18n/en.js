@@ -211,6 +211,26 @@ export default {
     inspector: 'Security Inspector',
     inspectorCopy: {
       ui: {
+        upload: "MP3 upload",
+        file_verification: "Local file integrity",
+        stream_started: "File stream opened",
+        stream_completed: "File stream completed",
+        sha256_finalized: "SHA-256 finalized",
+        metadata_committed: "Metadata committed",
+        transfer_progress: "Multipart transfer progress",
+        digest_compared: "Digest comparison",
+        file_read_start: "File read started",
+        file_read_end: "File read completed",
+        sha256_start: "Local SHA-256 started",
+        sha256_end: "Local SHA-256 completed",
+        match: "Match",
+        mismatch: "Mismatch",
+        serverAvailable: "Authorized upload stages",
+        started: "Started",
+        completed: "Completed",
+        observed: "Observed",
+        cancelled: "Cancelled, server outcome unknown",
+
         title: 'Security Inspector',
         lesson: 'Scenario',
         registration: 'Registration',
@@ -326,6 +346,9 @@ export default {
         parametersSample: 'PBKDF2-HMAC-SHA512 · c = 2 · salt = 16 B · dkLen = 32 B',
       },
       cards: {
+        avalanche: {title: "One changed input bit", body: "Compare abc and abb. One bit changes 124 of the 256 digest bits. SHA-256 is a hash. A matching digest supports consistency with a trusted reference. Authorship and malware detection require separate evidence."},
+        upload_blocks: {title: "Transfer and compression blocks", body: "Multipart transfer includes framing bytes. Only file bytes enter the server digest. SHA-256 uses 512-bit blocks irrespective of network chunk size. The next step illustrates abc."},
+
         pbkdf2_salt: {
           title: 'Salt and password bytes',
           body: 'A random 16-byte salt separates records. The same fictional password produces different results with different salts. The salt is available to the verifier.',
@@ -384,6 +407,8 @@ export default {
         },
       },
       notes: {
+        upload: "Multipart transfer includes framing bytes. Only file bytes enter the server digest. SHA-256 uses 512-bit blocks irrespective of network chunk size. The next step illustrates abc.",
+        file_verification: "Compare abc and abb. One bit changes 124 of the 256 digest bits. SHA-256 is a hash. A matching digest supports consistency with a trusted reference. Authorship and malware detection require separate evidence.",
         registration: 'Compare the two salts. The registration response and the server derivation sit on different observation boundaries.',
         login: 'Pause at stored-salt reuse. The failed sign-in timeline reveals neither account existence nor comparison timing.',
         recovery_request: 'Separate the 202 acknowledgement from delivery. The lesson proof bytes do not come from an actual link.',

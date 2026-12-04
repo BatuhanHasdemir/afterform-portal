@@ -30,7 +30,7 @@ const seen = new Set();
 
 function operations() {
   return Object.entries(OPENAPI.paths).flatMap(([path, item]) =>
-    METHODS.filter((method) => item[method]).map((method) => ({ method: method.toUpperCase(), path, operation: item[method] })),
+    METHODS.filter((method) => item[method] && item[method]['x-afterform-runtime'] !== 'aspnetcore').map((method) => ({ method: method.toUpperCase(), path, operation: item[method] })),
   );
 }
 
@@ -48,8 +48,10 @@ async function call(client, method, template, { params = {}, query = '', json, b
   assert.ok(response, `${label} is not in the document`);
   seen.add(`${method} ${template} ${res.status}`);
 
-  for (const [name, { schema }] of Object.entries(response.headers ?? {})) {
+  for (const [name, header] of Object.entries(response.headers ?? {})) {
+    const { schema } = header;
     const raw = res.headers.get(name);
+    if (raw === null && header['x-afterform-optional']) continue;
     assert.notEqual(raw, null, `${label}: ${name} header`);
     const value = schema.type === 'integer' && /^[0-9]+$/.test(raw) ? Number(raw) : raw;
     assert.deepEqual(validate(schema, value, OPENAPI), [], `${label}: ${name} header value`);
@@ -78,7 +80,10 @@ test('docs/openapi.yaml is the current output of dev-mock/openapi.mjs', () => {
   assert.equal(file, openapiYaml(), 'run npm run openapi');
 });
 
-test('every route of the mock is documented, and every documented operation has a route', () => {
+test('every Express operation has a documented route and only the trace read is ASP.NET-only', () => {
+  const aspnetOnly = Object.entries(OPENAPI.paths).flatMap(([path, item]) =>
+    METHODS.filter(method => item[method]?.['x-afterform-runtime'] === 'aspnetcore').map(method => method + ' ' + path));
+  assert.deepEqual(aspnetOnly, ['get /inspector/traces/{id}']);
   const routed = [];
   for (const layer of apiRoutes(mock.ctx).stack) {
     for (const inner of layer.handle?.stack ?? []) {

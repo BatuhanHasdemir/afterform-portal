@@ -117,28 +117,41 @@ function createView(recorder, lessons, first, synthetic, showInstructor, onFault
 
   /** @param {InspectorEvent} current */
   function drawCard(current) {
-    if (current.source === 'browser') {
+    if (current.source === 'example') {
+      panel.replaceChildren(sourceLabel('example'), exampleDetail(current.explanationKey, selected, values, detailed));
+    } else if (current.source === 'server' || current.operation === 'upload' || current.operation === 'file_verification') {
+      const event = /** @type {import('./events.js').MediaEvent} */ (current);
+      panel.replaceChildren(sourceLabel(event.source), h('h3', { text: label(event.stage) }), h('p', { text: mediaSummary(event) }));
+    } else {
       const outcome = current.metrics?.outcome;
       const recovery = current.stage === 'recovery_request_end' && outcome === 'success';
       const local = outcome === 'validation' && current.metrics?.httpStatus === undefined;
       panel.replaceChildren(h('div', {}, sourceLabel('browser'), h('h3', { text: titleOf(current) }),
         current.metrics?.httpStatus ? h('code', { text: 'HTTP ' + current.metrics.httpStatus }) : null,
         h('p', { text: outcome ? label(local ? 'localValidation' : recovery ? 'sent' : outcome) : label(current.stage) })));
-    } else {
-      panel.replaceChildren(sourceLabel('example'), exampleDetail(current.explanationKey, selected, values, detailed));
     }
+  }
+
+  /** @param {import('./events.js').MediaEvent} event */
+  function mediaSummary(event) {
+    const value = event.metrics;
+    if (value?.sentBytes !== undefined) return value.sentBytes + ' / ' + value.totalBytes + ' B';
+    if (value?.fileBytes !== undefined) return value.fileBytes + ' B';
+    return (value?.httpStatus ? 'HTTP ' + value.httpStatus + ' · ' : '') + label(value?.outcome ?? event.state);
   }
 
   function render() {
     const trace = recorder.inspect(selected, synthetic);
-    const list = [...trace.browser, ...trace.examples];
+    const mediaBrowser = trace.media.filter(event => event.source === 'browser');
+    const mediaServer = trace.media.filter(event => event.source === 'server');
+    const list = [...trace.browser, ...mediaBrowser, ...mediaServer, ...trace.examples];
     const changedCapture = liveId !== trace.id;
     let { index, playing } = player.load(list.length, changedCapture);
     if (changedCapture || lastLength !== list.length) {
       liveId = trace.id;
       lastLength = list.length;
-      if (trace.browser.length > 0) {
-        index = player.seek(trace.browser.length - 1).index;
+      if (trace.browser.length + trace.media.length > 0) {
+        index = player.seek(trace.browser.length + trace.media.length - 1).index;
         playing = false;
       }
     }
@@ -161,9 +174,11 @@ function createView(recorder, lessons, first, synthetic, showInstructor, onFault
       label(local ? 'localValidation' : last.stage === 'recovery_request_end' && outcome === 'success' ? 'sent' : outcome ?? 'unavailable')]
       .filter((part) => part !== 'HTTP ').join(' · ') :
       label(synthetic || !trace.id ? 'missing' : trace.browser.length ? 'waiting' : 'ready');
-    if (lifecycle.textContent !== observation) lifecycle.textContent = observation;
+    const lastMedia = mediaBrowser.at(-1);
+    const status = lastMedia ? label(lastMedia.stage) + ' · ' + mediaSummary(lastMedia) : observation;
+    if (lifecycle.textContent !== status) lifecycle.textContent = status;
     provenance.replaceChildren(sourceLabel('browser'), sourceLabel('example'),
-      h('p', {}, sourceLabel('server'), ' ', label('serverAbsent')));
+      h('p', {}, sourceLabel('server'), ' ', label(mediaServer.length ? 'serverAvailable' : 'serverAbsent')));
     position.value = String(index + 1) + ' / ' + list.length;
     previous.disabled = index === 0;
     next.disabled = index >= list.length - 1;
@@ -237,7 +252,7 @@ export function mountInspector(host, lesson) {
   let closeButton = null;
   /** @type {HTMLHeadingElement | null} */
   let instructorTitle = null;
-  const lessons = lesson ? [lesson, 'csrf'] : ['registration', 'login', 'recovery_request', 'recovery_apply', 'csrf'];
+  const lessons = lesson ? (lesson === 'upload' || lesson === 'file_verification' ? [lesson] : [lesson, 'csrf']) : ['registration', 'login', 'recovery_request', 'recovery_apply', 'csrf', 'upload', 'file_verification'];
 
   function openInstructor() {
     const restore = document.activeElement;
@@ -355,6 +370,13 @@ export function mountInspector(host, lesson) {
       const observe = recorder.begin(lesson);
       if (!failed) expiry = setTimeout(() => recorder.clear(), RETENTION_MS);
       return observe;
+    },
+    beginMedia() {
+      reconcile(observer.takeRecords());
+      if ((lesson !== 'upload' && lesson !== 'file_verification') || !shell.open || disposed || failed || !shell.isConnected) return;
+      recorder.begin(lesson);
+      if (!failed) expiry = setTimeout(() => recorder.clear(), RETENTION_MS);
+      return recorder.mediaWriter(lesson);
     },
     holdsNavigation() {
       return Boolean(lesson && shell.open && !failed && !disposed && recorder.inspect(lesson).browser.some(

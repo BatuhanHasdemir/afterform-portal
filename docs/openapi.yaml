@@ -334,6 +334,12 @@ paths:
         "201":
           description: "Kayıt oluştu."
           headers:
+            X-AF-Operation-Id:
+              x-afterform-optional: true
+              description: "Optional .NET upload projection locator."
+              schema:
+                type: string
+                pattern: "^[A-Za-z0-9_-]{21}[AQgw]$"
             Location:
               description: "`/api/demos/{id}`"
               schema:
@@ -538,6 +544,87 @@ paths:
             Content-Range:
               schema:
                 type: string
+  "/inspector/traces/{id}":
+    get:
+      operationId: getUploadTrace
+      x-afterform-runtime: aspnetcore
+      tags: [inspector]
+      security:
+        - session: []
+      summary: "Read an upload projection from its issuing artist session"
+      parameters:
+        - in: path
+          name: id
+          required: true
+          schema:
+            type: string
+      responses:
+        "200":
+          description: "Private, no-store. Ordered server events."
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: false
+                required: [schemaVersion, events]
+                properties:
+                  schemaVersion:
+                    const: 1
+                  events:
+                    type: array
+                    minItems: 4
+                    maxItems: 4
+                    items:
+                      type: object
+                      additionalProperties: false
+                      required: [schemaVersion, operation, operationId, source, sequence, state, stage]
+                      properties:
+                        schemaVersion:
+                          const: 1
+                        operation:
+                          const: upload
+                        source:
+                          const: server
+                        operationId:
+                          type: string
+                          pattern: "^[A-Za-z0-9_-]{21}[AQgw]$"
+                        sequence:
+                          type: integer
+                          minimum: 0
+                          maximum: 3
+                        stage:
+                          enum: [stream_started, stream_completed, sha256_finalized, metadata_committed]
+                        state:
+                          enum: [started, completed]
+                        metrics:
+                          type: object
+                          additionalProperties: false
+                          required: [fileBytes]
+                          properties:
+                            fileBytes:
+                              type: integer
+                              minimum: 1
+                              maximum: 100000000
+        "401":
+          description: "Oturum yok veya süresi doldu."
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - "$ref": "#/components/schemas/ErrorBody"
+                  - properties:
+                      code:
+                        enum: [auth.unauthenticated]
+        "404":
+          description: "Trace unavailable."
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - "$ref": "#/components/schemas/ErrorBody"
+                  - properties:
+                      code:
+                        enum: [not_found]
   "/admin/demos":
     get:
       tags: [admin]

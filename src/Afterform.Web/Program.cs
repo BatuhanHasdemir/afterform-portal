@@ -1,4 +1,5 @@
 using Afterform.Web.Auth;
+using Afterform.Web.Demos;
 using Afterform.Web.Data;
 using Afterform.Web.Http;
 using Afterform.Web.Storage;
@@ -53,6 +54,9 @@ public partial class Program
 
             var paths = PrivateStorage.Initialize(builder.Configuration, builder.Environment.WebRootPath);
             builder.Services.AddSingleton(paths);
+            builder.Services.AddSingleton<UploadTraces>();
+            builder.Services.AddSingleton<MediaReconciliation>();
+            builder.Services.AddHostedService<MediaReconciliation>(services => services.GetRequiredService<MediaReconciliation>());
             builder.Services.AddAuthHttp(builder.Configuration, builder.Environment.IsEnvironment("Local"),
                 builder.Environment.WebRootPath);
             builder.Services.AddDataProtection().SetApplicationName("Afterform")
@@ -82,6 +86,7 @@ public partial class Program
             app.UseMiddleware<AuthHttp>();
             app.UseAuthorization();
             AuthHttp.MapRoutes(app);
+            DemoHttp.Map(app);
             app.MapHealthChecks("/health/live", new HealthCheckOptions
             {
                 Predicate = _ => false,
