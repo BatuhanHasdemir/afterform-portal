@@ -1,7 +1,9 @@
 // @ts-check
+import { attachInspector } from '../inspector/mount.js';
+import { bytesToHex } from '../lab/hex.js';
 import { VERIFY_MAX_BYTES } from '../core/config.js';
 import { h, icon } from '../core/dom.js';
-import { canHashInBrowser, sameDigest, sha256OfFile } from '../core/file-hash.js';
+import { canHashInBrowser, sameDigest } from '../core/file-hash.js';
 import { formatBytes } from '../core/format.js';
 import { groupHex } from './digest.js';
 import { wireFileDrop } from './file-drop.js';
@@ -74,30 +76,59 @@ export function verifyFile({ expected, labelledBy }) {
     );
   };
 
+  const host = h('div');
+  /** @type {FileReader | undefined} */
+  let reader;
+  const inspector = attachInspector(host, 'file_verification');
   input.addEventListener('change', async () => {
     const file = input.files?.[0];
     // A newer choice wins over a slower, older one.
     const current = ++run;
+    reader?.abort();
+    const writer = inspector.beginMedia();
     if (!file) {
       result.removeAttribute('aria-busy');
       result.replaceChildren();
       return;
     }
-    if (!globalThis.crypto?.subtle) return show('warn', 'demos.detail.verify.unavailable');
+    if (!globalThis.crypto?.subtle) {
+      writer?.emit('digest_compared', 'observed', { outcome: 'unavailable' });
+      return show('warn', 'demos.detail.verify.unavailable');
+    }
     if (!canHashInBrowser(file)) {
+      writer?.emit('digest_compared', 'observed', { outcome: 'unavailable' });
       return show('warn', 'demos.detail.verify.tooLarge', { params: { size: formatBytes(VERIFY_MAX_BYTES) } });
     }
     result.setAttribute('aria-busy', 'true');
     result.replaceChildren(h('p', { class: 'verify-result__busy', i18n: 'demos.detail.verify.computing' }));
     try {
-      const actual = await sha256OfFile(file);
+      writer?.emit('file_read_start', 'started');
+      const read = reader = new FileReader();
+      const bytes = await new Promise((resolve, reject) => {
+        read.onload = () => resolve(read.result);
+        read.onerror = () => reject(read.error);
+        read.onabort = () => reject(new DOMException('Local file read cancelled.', 'AbortError'));
+        read.readAsArrayBuffer(file);
+      });
+      if (reader === read) reader = undefined;
+      if (current !== run || !(bytes instanceof ArrayBuffer)) return;
+      writer?.emit('file_read_end', 'completed');
+      writer?.emit('sha256_start', 'started');
+      const actual = bytesToHex(new Uint8Array(await crypto.subtle.digest('SHA-256', bytes)));
       if (current !== run) return;
-      if (sameDigest(actual, expected)) show('ok', 'demos.detail.verify.match', { digest: actual });
+      writer?.emit('sha256_end', 'completed');
+      const matches = sameDigest(actual, expected);
+      writer?.emit('digest_compared', 'observed', { outcome: matches ? 'match' : 'mismatch' });
+      if (matches) show('ok', 'demos.detail.verify.match', { digest: actual });
       else show('danger', 'demos.detail.verify.mismatch', { digest: actual });
     } catch {
-      if (current === run) show('warn', 'demos.detail.verify.failed');
+      if (current === run) {
+        reader = undefined;
+        writer?.emit('digest_compared', 'observed', { outcome: 'unavailable' });
+        show('warn', 'demos.detail.verify.failed');
+      }
     }
   });
 
-  return h('div', { class: 'verify' }, drop, result);
+  return h('div', { class: 'verify' }, drop, result, host);
 }

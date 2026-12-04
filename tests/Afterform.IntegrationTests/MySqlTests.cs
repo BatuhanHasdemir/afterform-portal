@@ -181,7 +181,9 @@ public sealed class MySqlTests
         await using var services = FoundationFixture.Services();
         await using var scope = services.CreateAsyncScope();
         var db = scope.ServiceProvider.GetRequiredService<PortalDbContext>();
-        Assert.Single(await db.Database.GetAppliedMigrationsAsync());
+        Assert.Equal(new[] { "20261201191241_InitialFoundation", "20261204090000_DemoReviewQueue" },
+            await db.Database.GetAppliedMigrationsAsync());
+        Assert.False(db.Database.HasPendingModelChanges());
         Assert.Empty(await db.Database.GetPendingMigrationsAsync());
         var error = await Assert.ThrowsAsync<MySqlException>(() =>
             db.Database.ExecuteSqlRawAsync("CREATE TABLE phase2_privilege_probe (id INT)"));

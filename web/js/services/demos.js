@@ -30,7 +30,7 @@ export async function getDemo(id, { signal } = {}) {
 
 /**
  * @param {{ title: string, genre: string, note: string, file: File }} input
- * @param {{ onProgress?: (loaded: number, total: number) => void, signal?: AbortSignal }} [options]
+ * @param {{ onStart?: () => void, onComplete?: (status: number) => void, onTrace?: (id: string) => void, onProgress?: (loaded: number, total: number) => void, signal?: AbortSignal }} [options]
  * @returns {Promise<Demo>}
  */
 export async function uploadDemo({ title, genre, note, file }, options = {}) {

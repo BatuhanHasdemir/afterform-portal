@@ -27,7 +27,7 @@ function stream(lesson, operationId) {
         ...(outcome ? { metrics: status === undefined ? { outcome } : { outcome, httpStatus: status } } : {}),
       });
       if (record.kind !== 'valid' || record.event.source !== 'browser') return false;
-      data.push(record.event);
+      data.push(/** @type {BrowserEvent} */ (record.event));
       return true;
     },
     snapshot: () => Object.freeze(data.slice()),
@@ -38,10 +38,13 @@ function stream(lesson, operationId) {
 export function createRecorder(changed, clock = Date.now) {
   /** @type {{id:string, expiry:number, lesson:Lesson, request:ReturnType<typeof stream>, csrf:ReturnType<typeof stream>} | null} */
   let capture = null;
+  /** @type {import('./events.js').MediaEvent[]} */
+  let media = [];
   let generation = 0;
 
   function clear() {
     generation += 1;
+    media = [];
     capture = null;
     changed('discard');
   }
@@ -49,6 +52,7 @@ export function createRecorder(changed, clock = Date.now) {
   return {
     /** @param {Lesson} lesson @returns {Observer} */
     begin(lesson) {
+      media = [];
       const operation = ++generation;
       const id = newOperationId();
       capture = { id, expiry: clock() + RETENTION_MS, lesson, request: stream(lesson, id), csrf: stream('csrf', id) };
@@ -95,12 +99,62 @@ export function createRecorder(changed, clock = Date.now) {
         if (updated) changed('observation');
       };
     },
+    /** @param {'upload'|'file_verification'} lesson */
+    mediaWriter(lesson) {
+      const owner = generation;
+      let sequence = 0;
+      let samples = 0;
+      let started = false;
+      let retrieved = false;
+      const active = () => owner === generation && capture?.lesson === lesson && clock() < capture.expiry;
+      return {
+        active,
+        /** @param {string} stage @param {import('./events.js').State} state @param {import('./events.js').MediaMetrics} [metrics] */
+        emit(stage, state, metrics) {
+          if (!active() || !capture || media.length >= 57 || (stage === 'request_start' && started)
+              || (stage === 'transfer_progress' && samples >= 16)) return;
+          const result = validateEvent({ schemaVersion: 1, operationId: capture.id, operation: lesson, sequence,
+            source: 'browser', stage, state, ...(metrics ? { metrics } : {}) });
+          if (result.kind !== 'valid' || result.event.source !== 'browser' || result.event.operation !== lesson) return;
+          media.push(/** @type {import('./events.js').MediaEvent} */ (result.event));
+          sequence++;
+          if (stage === 'request_start') started = true;
+          if (stage === 'transfer_progress') samples++;
+          changed('observation');
+        },
+        /** @param {string} id */
+        async retrieve(id) {
+          if (retrieved || lesson !== 'upload' || !active() || !/^[A-Za-z0-9_-]{21}[AQgw]$/.test(id)) return;
+          retrieved = true;
+          try {
+            const reply = await fetch('/api/inspector/traces/' + id,
+              { credentials: 'same-origin', cache: 'no-store', redirect: 'error', signal: AbortSignal.timeout(3000) });
+            if (!reply.ok || !active()) return;
+            const snapshot = await reply.json();
+            if (!active() || snapshot?.schemaVersion !== 1 || Object.keys(snapshot).length !== 2 || !Array.isArray(snapshot.events)
+                || snapshot.events.length !== 4 || JSON.stringify(snapshot).length > 16384) return;
+            const stages = ['stream_started', 'stream_completed', 'sha256_finalized', 'metadata_committed'];
+            /** @type {import('./events.js').MediaEvent[]} */
+            const rows = [];
+            for (const [index, input] of snapshot.events.entries()) {
+              const checked = validateEvent(input);
+              if (checked.kind !== 'valid' || checked.event.source !== 'server' || checked.event.operationId !== id
+                  || checked.event.sequence !== index || checked.event.stage !== stages[index]) return;
+              rows.push(checked.event);
+            }
+            media.push(...rows);
+            changed('observation');
+          } catch { /* The server provenance remains unavailable. */ }
+        },
+      };
+    },
     /** @param {Lesson} lesson @param {boolean} [examplesOnly] */
     inspect(lesson, examplesOnly = false) {
       const current = !examplesOnly && capture && clock() < capture.expiry && (capture.lesson === lesson || lesson === 'csrf')
         ? capture : null;
       return Object.freeze({
         id: current?.id ?? null,
+        media: current && current.lesson === lesson ? media.slice() : [],
         browser: current ? (lesson === 'csrf' ? current.csrf : current.request).snapshot() : Object.freeze([]),
         examples: makeExamples(lesson, current?.id ?? 'AAAAAAAAAAAAAAAAAAAAAA'),
       });

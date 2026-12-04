@@ -3,7 +3,7 @@ import { h, s } from '../core/dom.js';
 import { sha256OfFile } from '../core/file-hash.js';
 import { onLangChange, t } from '../core/i18n.js';
 import { groupHex } from './digest.js';
-import { barHeights } from './fingerprint.js';
+import { barHeights } from './digest-art.js';
 
 const BARS = 32;
 const HEIGHT = 32;

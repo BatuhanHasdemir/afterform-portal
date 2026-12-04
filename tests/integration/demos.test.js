@@ -240,6 +240,21 @@ describe('upload', () => {
     assert.equal((await res.json()).file.contentType, 'audio/mpeg');
   });
 
+  test('MP3 extension applies to the displayed basename at the UTF-16 limit', async () => {
+    const client = mock.client();
+    await client.loginAs(ARTIST);
+    const file = toneMp3({ frequency: 250, seconds: 0.1 });
+    for (const fileName of ['track.MP3', 'İz 🎵.mp3', 'a'.repeat(251) + '.mp3']) {
+      const res = await client.fetch('/api/demos', { method: 'POST', body: demoForm({ file, fileName }) });
+      assert.equal(res.status, 201);
+      assert.equal((await res.json()).file.originalName, fileName);
+    }
+    for (const fileName of ['.mp3', 'a'.repeat(252) + '.mp3', 'track.wav']) {
+      const res = await client.fetch('/api/demos', { method: 'POST', body: demoForm({ file, fileName }) });
+      assert.deepEqual(await errorBody(res), { status: 415, body: { code: 'upload.unsupported_type' } });
+    }
+  });
+
   test('anything that is not an MP3 file gets 415 and nothing is stored', async () => {
     const client = mock.client();
     await client.loginAs(ARTIST);

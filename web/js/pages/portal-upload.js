@@ -1,7 +1,7 @@
 // @ts-check
 import { groupHex } from '../components/digest.js';
 import { displayFileName, wireFileDrop } from '../components/file-drop.js';
-import { fingerprint } from '../components/fingerprint.js';
+import { fingerprint } from '../components/digest-art.js';
 import { enhanceForm } from '../components/form.js';
 import { glassOver } from '../components/header.js';
 import { waveform } from '../components/signal.js';
@@ -14,12 +14,16 @@ import { formatBytes, formatPercent } from '../core/format.js';
 import { bootPage } from '../core/guard.js';
 import { applyTranslations, onLangChange, t } from '../core/i18n.js';
 import { validateFile, validateGenre, validateNote, validateTitle } from '../core/validators.js';
+import { attachInspector, finishAuthPage } from '../inspector/mount.js';
 import { uploadDemo } from '../services/demos.js';
 /** @import { Status } from '../core/types.js' */
 
 const context = await bootPage({ access: 'artist' });
 if (context) {
   const form = /** @type {HTMLFormElement} */ (qs('#upload-form'));
+  const inspector = attachInspector(document.querySelector('[data-upload-inspector]'), 'upload');
+  /** @type {ReturnType<typeof inspector.beginMedia>} */
+  let capture;
   const fields = /** @type {HTMLFieldSetElement} */ (qs('[data-fields]'));
   const genre = /** @type {HTMLSelectElement} */ (qs('#upload-genre'));
   const fileInput = /** @type {HTMLInputElement} */ (qs('#upload-file'));
@@ -100,15 +104,30 @@ if (context) {
       // Hashed here (usually already, when the file was chosen), then compared with the digest
       // the server computed from what it received: a difference means the bytes changed on the way.
       const localDigest = summary.digestFor(file);
+      const writer = capture = inspector.beginMedia();
       const demo = await uploadDemo(
         { title: values.title, genre: values.genre, note: values.note, file },
-        { signal: upload.signal, onProgress: showProgress },
+        {
+          signal: upload.signal,
+          onStart: () => writer?.emit('request_start', 'started'),
+          onComplete: (httpStatus) => writer?.emit('request_end', 'completed', { httpStatus }),
+          onProgress: (sentBytes, totalBytes) => {
+            showProgress(sentBytes, totalBytes);
+            writer?.emit('transfer_progress', 'observed', { sentBytes, totalBytes });
+          },
+          onTrace: (id) => { void writer?.retrieve(id); },
+        },
       );
       const local = await localDigest;
       const check = local === null ? 'unchecked' : sameDigest(local, demo.file.sha256) ? 'match' : 'mismatch';
-      location.assign(`/portal/demo.html?id=${encodeURIComponent(demo.id)}&uploaded=${check}`);
+      writer?.emit('digest_compared', 'observed', { outcome: check === 'unchecked' ? 'unavailable' : check });
+      setUploading(false);
+      finishAuthPage(form, `/portal/demo.html?id=${encodeURIComponent(demo.id)}&uploaded=${check}`, Boolean(writer?.active()));
     },
     onError(error, controller) {
+      if (error.status >= 400 && error.status < 500)
+        capture?.emit('request_end', 'rejected', { httpStatus: error.status });
+      else capture?.emit('request_end', 'unavailable', error.status >= 500 ? { httpStatus: error.status } : undefined);
       setUploading(false);
       submit.focus();
       if (error.code !== 'upload.too_large' && error.code !== 'upload.unsupported_type') return false;
@@ -117,6 +136,7 @@ if (context) {
       return true;
     },
     onCancel() {
+      capture?.emit("request_end", "cancelled");
       setUploading(false);
       status.setAttribute('data-i18n', 'upload.cancelled');
       applyTranslations(status);

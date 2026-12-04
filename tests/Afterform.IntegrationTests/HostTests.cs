@@ -43,7 +43,7 @@ public sealed class HostTests
 
     [Theory]
     [InlineData("GET", "/api/missing")]
-    [InlineData("GET", "/api/demos")]
+    [InlineData("GET", "/api/admin/unknown-operation")]
     [InlineData("OPTIONS", "/api/auth/login")]
     [InlineData("OPTIONS", "/api/missing")]
     public async Task ApiFallbackUsesJsonAndNeverSimulatesAnUnimplementedFeature(string method, string path)

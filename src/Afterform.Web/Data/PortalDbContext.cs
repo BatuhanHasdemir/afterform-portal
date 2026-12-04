@@ -94,6 +94,7 @@ public sealed class PortalDbContext(DbContextOptions<PortalDbContext> options)
         demos.HasIndex(demo => demo.StorageKey).IsUnique();
         demos.HasIndex(demo => new { demo.OwnerId, demo.CreatedAt, demo.Id });
         demos.HasIndex(demo => new { demo.OwnerId, demo.Status, demo.CreatedAt, demo.Id });
+        demos.HasIndex(demo => new { demo.Status, demo.CreatedAt, demo.Id });
         demos.HasIndex(demo => new { demo.Status, demo.UpdatedAt, demo.Id });
         demos.HasIndex(demo => new { demo.CreatedAt, demo.Id });
         demos.HasIndex(demo => new { demo.TitleSortKey, demo.Id });

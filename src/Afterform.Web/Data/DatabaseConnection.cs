@@ -44,6 +44,7 @@ public static class DatabaseConnection
             SslMode = Enum.Parse<MySqlSslMode>(tlsMode),
             ConnectionTimeout = 5,
             DefaultCommandTimeout = 15,
+            CharacterSet = "utf8mb4",
             PersistSecurityInfo = false
         };
         if (section["TlsCaFile"] is { Length: > 0 } caFile)

@@ -12,7 +12,7 @@ AFTER/FORM kurgusal bir müzik şirketidir. Portal iki iş yapar:
 1. **Sanatçı portalı.** Sanatçılar hesap açar, giriş yapar, demo yükler ve değerlendirme durumunu izler. Yönetici durumları günceller. Parola saklama (PBKDF2-HMAC-SHA512, tuz, iterasyon) ve dosya bütünlüğü (SHA-256) bu portalda gerçek bir uygulama bağlamında çalışır.
 2. **Hash Lab.** Özet fonksiyonlarının iç yapısını (dolgu, mesaj çizelgesi, sıkıştırma turları), çığ etkisini ve parola özetleme maliyetini tarayıcıda gösteren deney ekranları. Tamamen istemci tarafıdır.
 
-Statik frontend, geliştirme sırasında sözleşmeyi uygulayan Node/Express API (`dev-mock/`) ile çalışır. Hedef ASP.NET Core, Identity, EF Core, MySQL ve Docker mimarisi sonraki aşamaya aittir. Bkz. §7 ve §13.
+Statik frontend, geliştirme sırasında sözleşmeyi uygulayan Node/Express API (`dev-mock/`) ile çalışır. ASP.NET Core, Identity, EF Core ve MySQL uygulaması Docker Compose ile çalışır. Express, yerel frontend geliştirme ve mevcut sözleşme regresyonları için kullanılabilir. Bkz. §7 ve §13.
 
 Kapsam dışı: yeni kriptografik algoritma tasarlamak, e-posta gönderimi ve doğrulaması, ödeme, mobil uygulama.
 
@@ -473,3 +473,10 @@ Her yeni parola özetleme işleminde rastgele tuz üretiyoruz. Aynı parola içi
 
 **İterasyon maliyeti**
 PBKDF2'yi 220.000 iterasyonla yapılandırarak parola tahminlerinin hesaplama maliyetini artırıyoruz.
+
+
+## Faz 5 medya ve Inspector
+
+ASP.NET Core, CSRF ve rol denetiminden sonra MP3 dosya baytlarını özel staging alanına aktarır ve SHA-256 özetini aynı akışta hesaplar. Aynı birim içindeki taşımanın ardından MySQL demo kaydı yayımlanır. Yetkili ses isteği tek aralık desteğiyle özel depodan okunur. Yönetim panelindeki durum, not, UTC güncelleme zamanı ve revizyon birlikte kaydedilir.
+
+Yalnızca başarılı yükleme yanıtı isteğe bağlı bir Inspector iz tanımlayıcısı sunar. İz okuma, yüklemeyi oluşturan etkin sanatçı oturumuna bağlıdır. Yerel bütünlük doğrulaması Web Crypto kullanır. [Faz 5 geliştirici raporu](phases/phase-05/DEVELOPER_REPORT.md)

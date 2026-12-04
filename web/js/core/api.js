@@ -17,6 +17,9 @@ const UNSAFE_METHODS = new Set(['POST', 'PUT', 'PATCH', 'DELETE']);
 
 /**
  * @typedef {object} UploadOptions
+ * @property {() => void} [onStart]
+ * @property {(status:number)=>void} [onComplete]
+ * @property {(id:string) => void} [onTrace]
  * @property {(loaded: number, total: number) => void} [onProgress]
  * @property {AbortSignal} [signal]
  * @property {boolean} [redirectOnUnauthenticated] defaults to true
@@ -60,7 +63,11 @@ export async function upload(path, formData, options = {}) {
     const token = await csrfToken();
     const result = await sendXhr(apiUrl(path), formData, token, options);
     const data = parseJson(result.contentType, result.text);
-    if (result.status >= 200 && result.status < 300) return data;
+    if (result.status >= 200 && result.status < 300) {
+      options.onComplete?.(result.status);
+      if (result.trace && result.status === 201) options.onTrace?.(result.trace);
+      return data;
+    }
 
     const error = apiErrorFrom(result.status, data, result.retryAfter);
     if (error.code === 'csrf.invalid' && attempt === 0) {
@@ -257,9 +264,9 @@ function parseJson(contentType, text) {
  * @param {FormData} formData
  * @param {string} token
  * @param {UploadOptions} options
- * @returns {Promise<{ status: number, text: string, contentType: string | null, retryAfter: string | null }>}
+ * @returns {Promise<{ trace: string | null, status: number, text: string, contentType: string | null, retryAfter: string | null }>}
  */
-function sendXhr(url, formData, token, { onProgress, signal }) {
+function sendXhr(url, formData, token, { onProgress, signal, onStart }) {
   return new Promise((resolve, reject) => {
     if (signal?.aborted) {
       reject(abortReason(signal));
@@ -281,6 +288,7 @@ function sendXhr(url, formData, token, { onProgress, signal }) {
     xhr.addEventListener('load', () => {
       cleanup();
       resolve({
+        trace: xhr.getResponseHeader("X-AF-Operation-Id"),
         status: xhr.status,
         text: xhr.responseText,
         contentType: xhr.getResponseHeader('Content-Type'),
@@ -296,6 +304,7 @@ function sendXhr(url, formData, token, { onProgress, signal }) {
       reject(abortReason(signal));
     });
     xhr.send(formData);
+    onStart?.();
   });
 }
 

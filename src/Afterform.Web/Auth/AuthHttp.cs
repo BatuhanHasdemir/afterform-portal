@@ -38,7 +38,8 @@ internal sealed class AuthHttp(RequestDelegate next)
             }
         }
 
-        if (HttpMethods.IsPost(request.Method) || HttpMethods.IsPatch(request.Method))
+        if ((HttpMethods.IsPost(request.Method) || HttpMethods.IsPatch(request.Method))
+            && context.GetEndpoint()?.Metadata.GetMetadata<Afterform.Web.Http.RequestBodyAfterAuthorization>() is null)
         {
             var input = await AuthInput.ReadAsync(request);
             if (input is null)

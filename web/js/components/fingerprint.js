@@ -1,16 +1,9 @@
 // @ts-check
 import { s } from '../core/dom.js';
-import { hexToBytes } from '../lab/hex.js';
+import { barHeights } from './digest-art.js';
+export { barHeights } from './digest-art.js';
 
 const HEIGHT = 32;
-
-/**
- * One bar per byte, its height the byte value divided by 255.
- * @param {string} hex
- */
-export function barHeights(hex) {
-  return Array.from(hexToBytes(hex), (byte) => byte / 255);
-}
 
 /**
  * The digest drawn as vertical bars: the same file always gives the same pattern, a single

@@ -211,6 +211,26 @@ export default {
     inspector: 'Güvenlik İnceleyicisi',
     inspectorCopy: {
       ui: {
+        upload: "MP3 yükleme",
+        file_verification: "Yerel dosya bütünlüğü",
+        stream_started: "Dosya akışı açıldı",
+        stream_completed: "Dosya akışı tamamlandı",
+        sha256_finalized: "SHA-256 tamamlandı",
+        metadata_committed: "Üst veriler kaydedildi",
+        transfer_progress: "Çok parçalı aktarım ilerlemesi",
+        digest_compared: "Özet karşılaştırması",
+        file_read_start: "Dosya okuma başladı",
+        file_read_end: "Dosya okuma tamamlandı",
+        sha256_start: "Yerel SHA-256 başladı",
+        sha256_end: "Yerel SHA-256 tamamlandı",
+        match: "Eşleşiyor",
+        mismatch: "Eşleşmiyor",
+        serverAvailable: "Yetkili yükleme aşamaları",
+        started: "Başladı",
+        completed: "Tamamlandı",
+        observed: "Gözlendi",
+        cancelled: "İptal edildi, sunucu sonucu bilinmiyor",
+
         title: 'Güvenlik İnceleyicisi',
         lesson: 'Senaryo',
         registration: 'Kayıt',
@@ -326,6 +346,9 @@ export default {
         parametersSample: 'PBKDF2-HMAC-SHA512 · c = 2 · tuz = 16 bayt · dkLen = 32 bayt',
       },
       cards: {
+        avalanche: {title: "Değişen tek girdi biti", body: "abc ve abb girdilerini karşılaştır. Bir bit değiştiğinde 256 özet bitinin 124’ü değişir. SHA-256 bir özet fonksiyonudur. Özet eşitliği, güvenilir bir referansla tutarlılığı destekler. Yazarlık ve zararlı yazılım tespiti ayrı kanıtlar gerektirir."},
+        upload_blocks: {title: "Aktarım ve sıkıştırma blokları", body: "Çok parçalı aktarım çerçeveleme baytlarını içerir. Sunucu yalnız dosya baytlarını özetler. Ağ parçalarının boyutundan bağımsız olarak SHA-256, 512 bitlik bloklar kullanır. Sonraki adım abc örneğini gösterir."},
+
         pbkdf2_salt: {
           title: 'Tuz ve parola baytları',
           body: 'Rastgele 16 baytlık tuz her kaydı ayırır. Aynı kurmaca parola, farklı tuzlarla farklı sonuç verir. Tuz parola gibi gizli değildir.',
@@ -384,6 +407,8 @@ export default {
         },
       },
       notes: {
+        upload: "Çok parçalı aktarım çerçeveleme baytlarını içerir. Sunucu yalnız dosya baytlarını özetler. Ağ parçalarının boyutundan bağımsız olarak SHA-256, 512 bitlik bloklar kullanır. Sonraki adım abc örneğini gösterir.",
+        file_verification: "abc ve abb girdilerini karşılaştır. Bir bit değiştiğinde 256 özet bitinin 124’ü değişir. SHA-256 bir özet fonksiyonudur. Özet eşitliği, güvenilir bir referansla tutarlılığı destekler. Yazarlık ve zararlı yazılım tespiti ayrı kanıtlar gerektirir.",
         registration: 'İki tuzu karşılaştır. Tarayıcının gördüğü kayıt sonucu ile sunucunun yaptığı türetme farklı gözlem sınırlarıdır.',
         login: 'Tuzu yeniden kullanma adımını göster. Tarayıcı hatalı girişte bir hesabın varlığını veya karşılaştırma süresini öğrenmez.',
         recovery_request: '202 yanıtını teslimattan ayır. Buradaki kanıt baytları gerçek bir bağlantıdan gelmez.',
