@@ -462,11 +462,11 @@ export default {
       lead: 'Giriş yaptığını tarayıcın bir çerezle hatırlar; o çerez sayfadaki betiklere kapalıdır.',
       cookie: {
         title: 'Betiklerin okuyamadığı çerez',
-        body: 'Oturum HttpOnly bir çerezde durur: sayfadaki hiçbir betik onu okuyamaz. SameSite=Lax sayesinde başka sitelerden gelen isteklere eklenmez; HTTPS’te yalnızca şifreli bağlantıda gönderilir.',
+        body: 'Oturum HttpOnly bir çerezde durur: sayfadaki hiçbir betik onu okuyamaz. SameSite=Lax, tarayıcının siteler arası isteklerde çerezi hangi durumlarda göndereceğini sınırlar.',
       },
       csrf: {
         title: 'Her değişiklikte ayrı bir belirteç',
-        body: 'Bir şeyi değiştiren her istek (yükleme, durum değişikliği, çıkış) ayrıca bir CSRF belirteci taşır. Başka bir site senin adına istek gönderemez; belirteç girişte ve çıkışta yenilenir.',
+        body: 'Bir şeyi değiştiren her istek (yükleme, durum değişikliği, çıkış) ayrıca bir CSRF belirteci taşır. Sunucu, belirteç doğrulaması başarısız olan korumalı istekleri reddeder. Belirteç girişte ve çıkışta yenilenir.',
       },
       signout: {
         title: 'Çıkış yapınca',
@@ -610,8 +610,8 @@ export default {
         drop: 'Dosyayı buraya bırak ya da seçmek için tıkla',
         hint: 'En fazla {size}.',
         computing: 'Özet hesaplanıyor…',
-        match: 'Eşleşiyor: bu dosyanın SHA-256 özeti kayıtlı özetle aynı, yani dosya kayıttaki dosyayla aynı.',
-        mismatch: 'Eşleşmiyor: bu dosya kayıtlı dosyadan farklı. Tek bir baytın değişmesi bile özeti baştan sona değiştirir.',
+        match: 'Eşleşiyor: bu dosyanın SHA-256 özeti kayıtlı özetle aynı. Bu, referansa göre dosya bütünlüğünü destekler.',
+        mismatch: 'Eşleşmiyor: bu dosyanın SHA-256 özeti kayıtlı özetten farklı. Tek bir bitin değişmesi bile özetin birçok bitini değiştirebilir.',
         localDigest: 'Bu dosyanın özeti',
         tooLarge: 'Bu dosya tarayıcıda doğrulanamayacak kadar büyük (en fazla {size}). Özetini PowerShell’deki Get-FileHash gibi bir araçla alıp yukarıdaki değerle karşılaştırabilirsin.',
         failed: 'Dosya okunamadı. Yeniden seçip tekrar dene.',
