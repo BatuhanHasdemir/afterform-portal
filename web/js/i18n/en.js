@@ -462,11 +462,11 @@ export default {
       lead: 'Your browser remembers that you are signed in with a cookie, and that cookie is closed to the scripts on the page.',
       cookie: {
         title: 'A cookie scripts cannot read',
-        body: 'Your session lives in an HttpOnly cookie: no script on the page can read it. SameSite=Lax keeps it off requests coming from other sites, and over HTTPS it is only sent on an encrypted connection.',
+        body: 'Your session lives in an HttpOnly cookie: no script on the page can read it. SameSite=Lax limits when the browser sends the cookie on cross-site requests.',
       },
       csrf: {
         title: 'A separate token for every change',
-        body: 'Every request that changes something (an upload, a status change, signing out) also carries a CSRF token. Another site cannot send requests on your behalf; the token is renewed when you sign in and out.',
+        body: 'Every request that changes something (an upload, a status change, signing out) also carries a CSRF token. The server rejects protected requests whose token check fails. The token is renewed when you sign in and out.',
       },
       signout: {
         title: 'When you sign out',
@@ -610,8 +610,8 @@ export default {
         drop: 'Drop the file here or click to choose it',
         hint: 'Up to {size}.',
         computing: 'Computing the digest…',
-        match: 'Match: this file’s SHA-256 digest equals the stored one, so it is the same file as the record.',
-        mismatch: 'No match: this file differs from the stored one. Changing a single byte changes the digest from start to end.',
+        match: 'Match: this file’s SHA-256 digest equals the stored one. That supports an integrity match against the reference.',
+        mismatch: 'No match: this file’s SHA-256 digest differs from the stored one. Even a one-bit change can alter many digest bits.',
         localDigest: 'This file’s digest',
         tooLarge: 'This file is too large to verify in the browser (up to {size}). Compute its digest with a tool such as PowerShell’s Get-FileHash and compare it with the value above.',
         failed: 'The file could not be read. Choose it again and retry.',
